@@ -1,0 +1,9 @@
+analysis_type,dataset,n,explained_percent
+Neighbour - coverage,Original_557,557,11.030332146350641
+Neighbour - coverage,Coverage_549,549,11.256475635514462
+Temporal - coverage,Original_557,557,1.3429796446647324
+Temporal - coverage,Coverage_549,549,1.4567958440756312
+Neighbour - eight neighbours,All_cells_557,557,11.030332146350641
+Neighbour - eight neighbours,Eight_neighbours_423,423,9.476129257764788
+Pairwise GDM - coverage,Original_557,154846,24.664193404273572
+Pairwise GDM - coverage,Coverage_549,150426,24.442799849874596
