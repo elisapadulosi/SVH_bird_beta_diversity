@@ -289,6 +289,20 @@ stopifnot(
   anyDuplicated(bird_pa_P2$siteID) == 0
 )
 
+# Verify that all retained grid cells have bird records in both periods
+
+grid_ids <- as.character(grid_10km$siteID)
+
+missing_P1 <- setdiff(grid_ids, bird_pa_P1$siteID)
+missing_P2 <- setdiff(grid_ids, bird_pa_P2$siteID)
+
+if (length(missing_P1) > 0 || length(missing_P2) > 0) {
+  stop(
+    "Some retained grid cells lack bird records in P1 or P2."
+  )
+}
+
+message("All retained grid cells have bird records in both periods.")
 
 # =============================================================================
 # 7. SAVE BIRD PRESENCE–ABSENCE MATRICES
