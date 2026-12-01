@@ -1,11 +1,16 @@
 
 # Spectral Variation Hypothesis and bird beta diversity in Czechia
 
-This repository contains the R and Google Earth Engine scripts used to investigate the relationship between remotely sensed multispectral composition and bird beta diversity across space and time in Czechia.
+This repository contains the code and data used to investigate the relationship between remotely sensed multispectral composition and bird beta diversity across space and time in Czechia.
 
-Our study examines whether Landsat-derived multispectral dissimilarity can help explain differences in bird community composition, and how it compares with CORINE land-cover dissimilarity. In doing so, we test the Spectral Variation Hypothesis (SVH) in the context of bird beta diversity.
+**The repository includes:**
+- **R and Google Earth Engine scripts** for data preparation, statistical analyses, and figure generation.
+- **Landsat-derived multispectral composition dataset** to reproduce the analyses without reprocessing satellite imagery.
 
-The repository includes the code used to prepare the data, run the statistical analyses, and create the figures. We also provide the final Landsat-derived multispectral composition dataset, so users can reproduce the statistical analyses without having to process the satellite imagery again.
+**The study aims to:**
+- Assess whether Landsat-derived multispectral dissimilarity explains bird beta diversity.
+- Compare multispectral dissimilarity with CORINE land-cover dissimilarity.
+- Test the **Spectral Variation Hypothesis (SVH)** in the context of bird beta diversity.
 
 ## Author
 
@@ -25,7 +30,7 @@ If you use or adapt the code, please cite the associated manuscript (once availa
 We examined three aspects of bird beta diversity using 10 × 10 km atlas grid cells:
 
 1. **Neighbour-cell spatial turnover:** differences in bird community composition between neighbouring grid cells.
-2. **Pairwise spatial turnover:** differences in bird community composition among all unique pairs of grid cells, including geographically distant cells.
+2. **Pairwise spatial turnover:** differences in bird community composition among all unique pairs of grid cells.
 3. **Temporal turnover:** changes in bird community composition within the same grid cells between the 1985–1989 and 2014–2017 atlas periods.
 
 We measured bird community dissimilarity using Jaccard dissimilarity, based on species presence–absence data.
@@ -44,9 +49,9 @@ The main analyses included 557 atlas grid cells:
 
 The study combines breeding bird atlas data, CORINE Land Cover, and Landsat satellite imagery.
 
-The original bird atlas, CORINE, and atlas grid datasets are not included in this repository. Users must obtain them from their original providers.
+The original bird atlas, CORINE, and atlas grid datasets are **not** included in this repository. Users must obtain them from their original providers.
 
-However, **the final Landsat-derived multispectral composition dataset is included**, allowing users to reproduce the statistical analyses without rerunning Google Earth Engine.
+However, **the final Landsat-derived multispectral composition dataset is included** to reproduce the statistical analyses without rerunning Google Earth Engine.
 
 ### 1. Czech breeding bird atlas
 
@@ -102,7 +107,7 @@ The processing included masking low-quality observations, preparing summer compo
 
 For each atlas grid cell, we calculated the proportion of valid classified pixels belonging to each spectral class.
 
-Detailed information about the satellite processing is available in the [Google Earth Engine README](gee/README.md).
+Information about the satellite processing is available in the [Google Earth Engine README](gee/README.md).
 
 #### Preprocessed Landsat data
 
@@ -113,7 +118,6 @@ To make the analyses easier to reproduce, we provide the final multispectral com
 This file contains:
 
 - Atlas grid-cell identifiers.
-- The two study periods (P1 and P2).
 - The proportions of the 30 multispectral classes.
 - The number of valid classified pixels.
 - Information on valid pixel coverage.
@@ -156,14 +160,13 @@ The expected file name is:
 
 The repository is organized as follows:
 
-- `scripts/` — R scripts for preparing the data, running the statistical analyses, carrying out sensitivity analyses, and producing the figures.
+- `scripts/` — R scripts for preparing the data, running the statistical analyses, carrying out sensitivity analyses, and creating the figures.
 - `gee/` — Google Earth Engine scripts and instructions for processing the Landsat imagery.
-- `data/gee_exports/` — Final multispectral composition data and associated processing parameters provided for reproducibility.
+- `data/gee_exports/` — Final multispectral composition data and associated processing parameters.
 - `raw_data/` — Original input datasets downloaded separately by the user. These files are not included in the repository.
-- `processed_data/` — Intermediate datasets generated by the R workflow. These files are not included in the repository.
 - `tables/` — Statistical summaries and analysis results.
-- `figures/` — Figures generated by the analysis scripts.
-- `output/` — Additional analysis outputs, including saved model objects.
+- `figures/`
+- `output/` — Additional analysis outputs, like saved model objects.
 
 The original input data and intermediate files can be recreated or obtained by following the instructions below.
 
@@ -221,7 +224,7 @@ The complete list of required input files is shown below.
 | CORINE 2018 | `raw_data/CORINE/CLC2018/U2018_CLC2018_V2020_20u1.tif` |
 | Landsat multispectral composition | `raw_data/LANDSAT/RS04C_multispectral_composition_grid.csv` |
 
-The file names and folder structure should match those defined in `scripts/00_setup.R`.
+The file names and folder structure **should match** those defined in `scripts/00_setup.R`.
 
 Once the input files are in place:
 
@@ -233,9 +236,9 @@ Once the input files are in place:
 source("scripts/run_all.R")
 ```
 
-This runs the data preparation, spatial and temporal analyses, sensitivity analyses, and figure-generation scripts.
+This runs the data preparation, spatial and temporal analyses, sensitivity analyses, and figure scripts.
 
-Individual scripts can also be run separately in their intended order.
+Individual scripts can also be run separately in their order.
 
 ### Option 2. Reproduce the full Landsat processing workflow
 
@@ -256,15 +259,11 @@ The complete instructions are provided in:
 
 ## Sensitivity analyses
 
-We carried out sensitivity analyses to check whether incomplete Landsat coverage or differences in the number of neighbouring cells influenced the results.
+We performed two sensitivity analyses to assess the robustness of our results:
 
-First, we repeated the analyses after excluding eight grid cells with less than 80% valid multispectral pixel coverage in P2. All cells exceeded this threshold in P1.
+- Landsat coverage: Excluded eight grid cells with less than 80% valid multispectral pixel coverage in P2 (all cells met this threshold in P1), reducing the dataset from 557 to 549 cells (150,426 unique pairs).
 
-This reduced the dataset from 557 to 549 grid cells, leaving 150,426 unique pairs for the pairwise analysis.
-
-Second, we repeated the neighbour-cell analysis using only the 423 focal cells with all eight neighbouring cells available.
-
-These analyses allowed us to check whether the main findings were sensitive to incomplete spectral coverage or neighbourhood completeness.
+- Neighbourhood completeness: Repeated the neighbour-cell analysis using only the 423 focal cells with all eight neighbouring cells available.
 
 The sensitivity analyses are implemented in:
 
@@ -280,7 +279,7 @@ The original bird atlas, CORINE, and atlas grid datasets must still be obtained 
 
 Users interested in the complete satellite-processing workflow can reproduce the Landsat composites, classification, and grid-cell composition using the Google Earth Engine scripts.
 
-The original datasets remain subject to the licences and conditions of their respective providers.
+**The original datasets remain subject to the licences and conditions of their respective providers.**
 
 ## Data sources and citation
 
