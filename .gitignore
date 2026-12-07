@@ -70,3 +70,12 @@ Thumbs.db
 
 # Additional local input data
 /data/bird_atlas/
+
+
+# Legacy scripts excluded from the Zenodo branch
+/scripts/06_make_analysis_figures.R
+/scripts/06b_make_venn_figures.R
+/scripts/07_make_analysis_maps.R
+/scripts/08_sensitivity_analyses.R
+/scripts/09_make_final_multipanel_figures.R
+/scripts/run_all.R
