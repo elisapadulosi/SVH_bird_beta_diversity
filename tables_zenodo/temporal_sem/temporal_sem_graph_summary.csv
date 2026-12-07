@@ -1,0 +1,3 @@
+scenario,n_sites,queen_directed_links,queen_min_neighbours,queen_max_neighbours
+all_557,557,4124,2,8
+coverage_80,549,4030,2,8

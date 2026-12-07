@@ -1,21 +1,35 @@
+
 # =============================================================================
 # 04_spatial_pairwise_analysis.R
 #
+# Project: Spectral Variation Hypothesis and bird beta diversity
+#
 # Purpose:
-# Analyse bird community dissimilarity between all unique pairs
-# of atlas grid cells in P2 (2014–2017).
+# Analyse bird community turnover across all unique pairs
+# of Czech breeding bird atlas grid cells.
+#
+# Data source:
+# https://zenodo.org/records/22958308
+#
+# Period:
+# P2 = 2014-2017
 #
 # Predictors:
 # 1. Geographic distance
-# 2. CORINE land-cover composition dissimilarity
-# 3. Multispectral composition dissimilarity
+# 2. CORINE land-cover dissimilarity
+# 3. Landsat multispectral dissimilarity
 #
 # Methods:
-# - Jaccard dissimilarity
+# - Binary Jaccard dissimilarity
 # - Bray-Curtis dissimilarity
 # - Linear models
 # - Generalised dissimilarity modelling (GDM)
-# - Variance partitioning
+# - Three-predictor variance partitioning
+#
+# The analysis uses the Zenodo grid2 cells retained
+# after applying the 80% geographic-area threshold.
+#
+# Outputs are saved in the Zenodo-specific directories.
 # =============================================================================
 
 
@@ -25,11 +39,12 @@
 
 source("scripts/00_setup.R")
 
-# Set FALSE to prepare pairwise data and linear models only.
+# Set FALSE to run pairwise data preparation and linear models only.
 # Set TRUE to also fit all seven GDM models.
+
 RUN_GDM <- TRUE
 
-message("Starting spatial pairwise analysis...")
+message("Starting Zenodo spatial pairwise analysis...")
 
 
 # =============================================================================
@@ -52,22 +67,63 @@ spectral <- readRDS(
   file.path(dir_spectral_processed, "spectral_composition_P2.rds")
 )
 
+# Standardise site identifiers.
+
 grid$siteID <- as.character(grid$siteID)
 bird$siteID <- as.character(bird$siteID)
 corine$siteID <- as.character(corine$siteID)
 spectral$siteID <- as.character(spectral$siteID)
 
+# Check uniqueness and missing identifiers.
+
+input_datasets <- list(
+  grid = grid,
+  bird = bird,
+  corine = corine,
+  spectral = spectral
+)
+
+for (dataset_name in names(input_datasets)) {
+  
+  ids <- input_datasets[[dataset_name]]$siteID
+  
+  if (anyNA(ids) || anyDuplicated(ids) > 0) {
+    stop(
+      "Missing or duplicated siteID values in: ",
+      dataset_name
+    )
+  }
+}
+
 
 # =============================================================================
-# 2. IDENTIFY VALID SITES
+# 2. IDENTIFY VALID GRID CELLS
 # =============================================================================
+
+# Retain cells with valid spectral data.
+# Low Landsat coverage is not an exclusion criterion
+# in the main analysis.
+
+required_spectral_metadata <- c(
+  "has_valid_spectral_data",
+  "valid_pixels",
+  "valid_fraction"
+)
+
+if (!all(required_spectral_metadata %in% names(spectral))) {
+  stop("Missing Landsat quality-control variables.")
+}
 
 valid_spectral <- spectral %>%
   dplyr::filter(
-    has_valid_spectral_data,
+    !is.na(has_valid_spectral_data),
+    has_valid_spectral_data == TRUE,
+    !is.na(valid_pixels),
     valid_pixels > 0
   ) %>%
   dplyr::pull(siteID)
+
+# Identify cells available in all datasets.
 
 valid_sites <- Reduce(
   intersect,
@@ -84,13 +140,21 @@ valid_sites <- sort(valid_sites)
 n_sites <- length(valid_sites)
 
 if (n_sites < 3) {
-  stop("Insufficient sites for pairwise analysis.")
+  stop("Insufficient grid cells for pairwise analysis.")
 }
 
 n_expected_pairs <- choose(n_sites, 2)
 
 message("Valid grid cells: ", n_sites)
 message("Expected unique pairs: ", n_expected_pairs)
+
+if (n_sites != 557) {
+  warning(
+    "Expected 557 cells, but found ",
+    n_sites,
+    ". Check input datasets."
+  )
+}
 
 
 # =============================================================================
@@ -107,11 +171,11 @@ align_data <- function(data, sites) {
     stop("Site alignment failed.")
   }
   
-  if (anyDuplicated(result$siteID)) {
-    stop("Duplicate site identifiers found.")
+  if (anyDuplicated(result$siteID) > 0) {
+    stop("Duplicate site identifiers detected.")
   }
   
-  result
+  return(result)
 }
 
 grid <- align_data(grid, valid_sites)
@@ -119,17 +183,52 @@ bird <- align_data(bird, valid_sites)
 corine <- align_data(corine, valid_sites)
 spectral <- align_data(spectral, valid_sites)
 
-bird_cols <- setdiff(names(bird), "siteID")
-corine_cols <- grep("^corine_", names(corine), value = TRUE)
-spectral_cols <- sprintf("spec_class_%02d", 1:30)
 
-if (!all(spectral_cols %in% names(spectral))) {
-  stop("Missing multispectral class columns.")
+# =============================================================================
+# 4. IDENTIFY COMPOSITION COLUMNS
+# =============================================================================
+
+bird_cols <- setdiff(
+  names(bird),
+  "siteID"
+)
+
+corine_cols <- grep(
+  "^corine_",
+  names(corine),
+  value = TRUE
+)
+
+spectral_cols <- sprintf(
+  "spec_class_%02d",
+  1:30
+)
+
+if (length(bird_cols) == 0) {
+  stop("No bird species columns found.")
 }
 
-bird_mat <- as.matrix(bird[, bird_cols, drop = FALSE])
-corine_mat <- as.matrix(corine[, corine_cols, drop = FALSE])
-spectral_mat <- as.matrix(spectral[, spectral_cols, drop = FALSE])
+if (length(corine_cols) == 0) {
+  stop("No CORINE composition columns found.")
+}
+
+if (!all(spectral_cols %in% names(spectral))) {
+  stop("Missing Landsat spectral class columns.")
+}
+
+# Create composition matrices.
+
+bird_mat <- as.matrix(
+  bird[, bird_cols, drop = FALSE]
+)
+
+corine_mat <- as.matrix(
+  corine[, corine_cols, drop = FALSE]
+)
+
+spectral_mat <- as.matrix(
+  spectral[, spectral_cols, drop = FALSE]
+)
 
 storage.mode(bird_mat) <- "numeric"
 storage.mode(corine_mat) <- "numeric"
@@ -141,14 +240,20 @@ rownames(spectral_mat) <- valid_sites
 
 
 # =============================================================================
-# 4. QUALITY CONTROL
+# 5. QUALITY CONTROL
 # =============================================================================
 
-if (anyNA(bird_mat) ||
-    anyNA(corine_mat) ||
-    anyNA(spectral_mat)) {
-  stop("Missing composition values found.")
+# Check missing or non-finite values.
+
+if (
+  any(!is.finite(bird_mat)) ||
+  any(!is.finite(corine_mat)) ||
+  any(!is.finite(spectral_mat))
+) {
+  stop("Missing or non-finite composition values found.")
 }
+
+# Bird presence-absence values.
 
 if (!all(bird_mat %in% c(0, 1))) {
   stop("Bird data must contain 0 or 1.")
@@ -158,20 +263,33 @@ if (any(rowSums(bird_mat) == 0)) {
   stop("Empty bird communities detected.")
 }
 
+# Environmental proportions.
+
+if (
+  any(corine_mat < 0 | corine_mat > 1) ||
+  any(spectral_mat < 0 | spectral_mat > 1)
+) {
+  stop("Invalid environmental composition proportions.")
+}
+
 if (any(abs(rowSums(corine_mat) - 1) > 1e-4)) {
   stop("CORINE proportions do not sum to 1.")
 }
 
 if (any(abs(rowSums(spectral_mat) - 1) > 1e-4)) {
-  stop("Spectral proportions do not sum to 1.")
+  stop("Landsat proportions do not sum to 1.")
 }
+
+message("Composition quality checks passed.")
 
 
 # =============================================================================
-# 5. CALCULATE DISSIMILARITY MATRICES
+# 6. CALCULATE DISSIMILARITY MATRICES
 # =============================================================================
 
 message("Calculating dissimilarity matrices...")
+
+# Bird community turnover: binary Jaccard.
 
 bird_dissim <- as.matrix(
   vegan::vegdist(
@@ -181,12 +299,16 @@ bird_dissim <- as.matrix(
   )
 )
 
+# CORINE land-cover composition: Bray-Curtis.
+
 corine_dissim <- as.matrix(
   vegan::vegdist(
     corine_mat,
     method = "bray"
   )
 )
+
+# Landsat multispectral composition: Bray-Curtis.
 
 spectral_dissim <- as.matrix(
   vegan::vegdist(
@@ -197,8 +319,10 @@ spectral_dissim <- as.matrix(
 
 
 # =============================================================================
-# 6. CREATE UNIQUE SITE PAIRS
+# 7. CREATE ALL UNIQUE CELL PAIRS
 # =============================================================================
+
+# Generate each unordered pair exactly once.
 
 pair_indices <- utils::combn(
   seq_len(n_sites),
@@ -220,35 +344,73 @@ if (nrow(pairwise_df) != n_expected_pairs) {
   stop("Unexpected number of unique pairs.")
 }
 
+if (any(pairwise_df$site_i == pairwise_df$site_j)) {
+  stop("Self-comparisons found in pairwise data.")
+}
+
+message(
+  "Unique cell pairs created: ",
+  nrow(pairwise_df)
+)
+
 
 # =============================================================================
-# 7. GEOGRAPHIC DISTANCE
+# 8. CALCULATE GEOGRAPHIC DISTANCE
 # =============================================================================
 
-# Calculate projected coordinates in EPSG:3035.
-# Use original atlas centroids where available.
+# The Zenodo grid contains decimalLongitude and decimalLatitude.
+#
+# These represent the geographic centres of atlas cells.
+# They replace the old centroidDecimalLongitude and
+# centroidDecimalLatitude variables.
+
+required_coordinate_columns <- c(
+  "decimalLongitude",
+  "decimalLatitude"
+)
+
+if (!all(required_coordinate_columns %in% names(grid))) {
+  stop(
+    "Missing Zenodo grid coordinate columns."
+  )
+}
 
 centroids <- grid %>%
   sf::st_drop_geometry() %>%
   dplyr::select(
     siteID,
-    centroidDecimalLongitude,
-    centroidDecimalLatitude
+    decimalLongitude,
+    decimalLatitude
   )
 
-if (anyNA(centroids$centroidDecimalLongitude) ||
-    anyNA(centroids$centroidDecimalLatitude)) {
-  stop("Missing centroid coordinates.")
+# Check coordinates.
+
+if (
+  anyNA(centroids$decimalLongitude) ||
+  anyNA(centroids$decimalLatitude)
+) {
+  stop("Missing atlas cell centre coordinates.")
 }
+
+if (
+  any(!is.finite(centroids$decimalLongitude)) ||
+  any(!is.finite(centroids$decimalLatitude))
+) {
+  stop("Invalid atlas cell centre coordinates.")
+}
+
+# Convert coordinate table to spatial points.
 
 centroid_sf <- sf::st_as_sf(
   centroids,
   coords = c(
-    "centroidDecimalLongitude",
-    "centroidDecimalLatitude"
+    "decimalLongitude",
+    "decimalLatitude"
   ),
   crs = 4326
 )
+
+# Transform to projected CRS in metres.
 
 centroid_sf <- sf::st_transform(
   centroid_sf,
@@ -260,7 +422,7 @@ xy <- sf::st_coordinates(centroid_sf)
 x <- xy[, 1]
 y <- xy[, 2]
 
-# Geographic distance between grid-cell centroids.
+# Calculate Euclidean distance between cell centres.
 
 pairwise_df <- pairwise_df %>%
   dplyr::mutate(
@@ -274,9 +436,15 @@ pairwise_df <- pairwise_df %>%
     ) / 1000
   )
 
+if (any(pairwise_df$geo_distance_km <= 0)) {
+  stop("Invalid geographic distances detected.")
+}
+
+message("Geographic distances calculated.")
+
 
 # =============================================================================
-# 8. CHECK AND SAVE PAIRWISE DATA
+# 9. CHECK AND SAVE PAIRWISE DATA
 # =============================================================================
 
 numeric_cols <- c(
@@ -290,32 +458,61 @@ numeric_cols <- c(
   "y_j"
 )
 
-if (anyNA(pairwise_df[, numeric_cols])) {
-  stop("Missing pairwise values.")
+pairwise_numeric <- as.matrix(
+  pairwise_df[, numeric_cols, drop = FALSE]
+)
+
+if (any(!is.finite(pairwise_numeric))) {
+  stop("Invalid or missing pairwise values.")
 }
 
-if (any(!is.finite(as.matrix(pairwise_df[, numeric_cols])))) {
-  stop("Non-finite pairwise values.")
+dissimilarity_cols <- c(
+  "jaccard_birds",
+  "corine_bc",
+  "spectral_dissim"
+)
+
+for (column in dissimilarity_cols) {
+  
+  if (any(
+    pairwise_df[[column]] < 0 |
+    pairwise_df[[column]] > 1
+  )) {
+    stop(
+      "Invalid dissimilarity values in: ",
+      column
+    )
+  }
 }
+
+# Save the same output names used by downstream scripts.
 
 saveRDS(
   pairwise_df,
-  file.path(dir_model_data, "pairwise_df_P2.rds")
+  file.path(
+    dir_model_data,
+    "pairwise_df_P2.rds"
+  )
 )
 
 saveRDS(
   pairwise_df,
-  file.path(dir_model_data, "pairwise_model_data_P2.rds")
+  file.path(
+    dir_model_data,
+    "pairwise_model_data_P2.rds"
+  )
 )
 
-message("Pairwise dataset saved.")
+message("Zenodo pairwise dataset saved.")
 
 
 # =============================================================================
-# 9. LINEAR MODELS
+# 10. FIT LINEAR MODELS
 # =============================================================================
 
 message("Fitting pairwise linear models...")
+
+# Full model.
 
 lm_full <- lm(
   jaccard_birds ~
@@ -324,6 +521,8 @@ lm_full <- lm(
     spectral_dissim,
   data = pairwise_df
 )
+
+# Single-predictor models.
 
 lm_distance <- lm(
   jaccard_birds ~ geo_distance_km,
@@ -339,6 +538,8 @@ lm_spectral <- lm(
   jaccard_birds ~ spectral_dissim,
   data = pairwise_df
 )
+
+# Two-predictor models.
 
 lm_distance_corine <- lm(
   jaccard_birds ~ geo_distance_km + corine_bc,
@@ -357,7 +558,7 @@ lm_corine_spectral <- lm(
 
 
 # =============================================================================
-# 10. LINEAR MODEL SUMMARY
+# 11. SUMMARISE LINEAR MODELS
 # =============================================================================
 
 lm_models <- list(
@@ -393,12 +594,15 @@ print(lm_summary)
 
 
 # =============================================================================
-# 11. THREE-PREDICTOR VARIANCE PARTITIONING
+# 12. THREE-PREDICTOR VARIANCE PARTITIONING
 # =============================================================================
 
-# Based on adjusted R-squared.
+# Based on adjusted R-squared for linear models.
 #
-# The shared component is reported as one combined fraction.
+# Unique components are calculated by subtraction
+# from the corresponding two-predictor models.
+#
+# All shared variation is grouped into one fraction.
 
 three_predictor_partition <- function(
     full,
@@ -439,7 +643,12 @@ three_predictor_partition <- function(
   )
 }
 
-extract_model_value <- function(summary_df, model_name, column) {
+extract_model_value <- function(
+    summary_df,
+    model_name,
+    column
+) {
+  
   value <- summary_df[
     summary_df$model == model_name,
     column,
@@ -447,22 +656,35 @@ extract_model_value <- function(summary_df, model_name, column) {
   ]
   
   if (length(value) != 1 || !is.finite(value)) {
-    stop("Cannot retrieve model result: ", model_name)
+    stop(
+      "Cannot retrieve model result: ",
+      model_name
+    )
   }
   
   as.numeric(value)
 }
 
 lm_varpart <- three_predictor_partition(
-  full = extract_model_value(lm_summary, "full", "adjusted_r2"),
+  full = extract_model_value(
+    lm_summary,
+    "full",
+    "adjusted_r2"
+  ),
   distance_corine = extract_model_value(
-    lm_summary, "distance_corine", "adjusted_r2"
+    lm_summary,
+    "distance_corine",
+    "adjusted_r2"
   ),
   distance_spectral = extract_model_value(
-    lm_summary, "distance_spectral", "adjusted_r2"
+    lm_summary,
+    "distance_spectral",
+    "adjusted_r2"
   ),
   corine_spectral = extract_model_value(
-    lm_summary, "corine_spectral", "adjusted_r2"
+    lm_summary,
+    "corine_spectral",
+    "adjusted_r2"
   )
 )
 
@@ -470,14 +692,28 @@ print(lm_varpart)
 
 
 # =============================================================================
-# 12. SAVE LINEAR MODEL RESULTS
+# 13. PREPARE OUTPUT DIRECTORIES
 # =============================================================================
 
-model_dir <- file.path(dir_output, "models")
-varpart_dir <- file.path(dir_output, "variance_partitioning")
+model_dir <- file.path(
+  dir_output,
+  "models"
+)
 
-table_model_dir <- file.path(dir_tables, "model_summaries")
-table_varpart_dir <- file.path(dir_tables, "variance_partitioning")
+varpart_dir <- file.path(
+  dir_output,
+  "variance_partitioning"
+)
+
+table_model_dir <- file.path(
+  dir_tables,
+  "model_summaries"
+)
+
+table_varpart_dir <- file.path(
+  dir_tables,
+  "variance_partitioning"
+)
 
 for (directory in c(
   model_dir,
@@ -485,6 +721,7 @@ for (directory in c(
   table_model_dir,
   table_varpart_dir
 )) {
+  
   dir.create(
     directory,
     recursive = TRUE,
@@ -492,238 +729,370 @@ for (directory in c(
   )
 }
 
+
+# =============================================================================
+# 14. SAVE LINEAR MODEL RESULTS
+# =============================================================================
+
 saveRDS(
   lm_models,
-  file.path(model_dir, "pairwise_lm_models_P2.rds")
+  file.path(
+    model_dir,
+    "pairwise_lm_models_P2.rds"
+  )
 )
 
 saveRDS(
   lm_varpart,
-  file.path(varpart_dir, "pairwise_lm_varpart_P2.rds")
+  file.path(
+    varpart_dir,
+    "pairwise_lm_varpart_P2.rds"
+  )
 )
 
 readr::write_csv(
   lm_summary,
-  file.path(table_model_dir, "pairwise_lm_model_summary_P2.csv")
+  file.path(
+    table_model_dir,
+    "pairwise_lm_model_summary_P2.csv"
+  )
 )
 
 readr::write_csv(
   lm_varpart,
-  file.path(table_varpart_dir, "pairwise_lm_varpart_P2.csv")
+  file.path(
+    table_varpart_dir,
+    "pairwise_lm_varpart_P2.csv"
+  )
 )
 
 
+
 # =============================================================================
-# 13. OPTIONAL GDM MODELS
+# 15. GENERALISED DISSIMILARITY MODELLING
 # =============================================================================
 
 if (RUN_GDM) {
   
-  message("Preparing GDM site-pair data...")
+  message("Preparing conventional GDM analysis...")
   
   # ---------------------------------------------------------------------------
-  # 13.1 Build GDM input table
+  # 15.1 TRANSFORM COMPOSITION DATA AND PERFORM PCA
   # ---------------------------------------------------------------------------
   
-  # Each dissimilarity is represented as a difference
-  # between two artificial site-level values:
-  #
-  # s1.predictor = 0
-  # s2.predictor = observed pairwise dissimilarity
-  #
-  # This allows GDM to use already-calculated pairwise
-  # environmental dissimilarities as predictors.
+  # Square-root transformation for compositional proportions.
+  # PCA axes represent site-level environmental gradients.
+  
+  corine_pca <- stats::prcomp(
+    sqrt(corine_mat),
+    center = TRUE,
+    scale. = FALSE
+  )
+  
+  spectral_pca <- stats::prcomp(
+    sqrt(spectral_mat),
+    center = TRUE,
+    scale. = FALSE
+  )
+  
+  n_pca_axes <- 3L
+  
+  stopifnot(
+    length(n_pca_axes) == 1L,
+    is.finite(n_pca_axes),
+    n_pca_axes >= 1L
+  )
+  
+  n_axes <- n_pca_axes
+  
+  # Record the percentage of variation represented by retained axes.
+  
+  pca_summary <- tibble::tibble(
+    dataset = c("CORINE", "Landsat"),
+    n_axes = n_axes,
+    variance_explained = c(
+      sum(corine_pca$sdev[seq_len(n_pca_axes)]^2) /
+        sum(corine_pca$sdev^2),
+      sum(spectral_pca$sdev[seq_len(n_pca_axes)]^2) /
+        sum(spectral_pca$sdev^2)
+    )
+  )
+  
+  print(pca_summary)
+  
+  corine_scores <- corine_pca$x[, seq_len(n_pca_axes), drop = FALSE]
+  spectral_scores <- spectral_pca$x[, seq_len(n_pca_axes), drop = FALSE]
+  
+  colnames(corine_scores) <- paste0("corine_PC", seq_len(n_pca_axes))
+  colnames(spectral_scores) <- paste0("spectral_PC", seq_len(n_pca_axes))
+  
+  environmental_sites <- data.frame(
+    siteID = valid_sites,
+    corine_scores,
+    spectral_scores,
+    check.names = FALSE
+  )
+  
+  # ---------------------------------------------------------------------------
+  # 15.2 BUILD CONVENTIONAL GDM SITE-PAIR TABLE
+  # ---------------------------------------------------------------------------
+  
+  # Values for both sites come from the actual
+  # site-level environmental compositions.
+  
+  predictor_names <- c(
+    paste0("corine_PC", seq_len(n_pca_axes)),
+    paste0("spectral_PC", seq_len(n_pca_axes))
+  )
+  
+  site1_env <- environmental_sites[i, predictor_names, drop = FALSE]
+  site2_env <- environmental_sites[j, predictor_names, drop = FALSE]
+  
+  names(site1_env) <- paste0("s1.", predictor_names)
+  names(site2_env) <- paste0("s2.", predictor_names)
   
   gdm_input <- data.frame(
     distance = pairwise_df$jaccard_birds,
     weights = rep(1, nrow(pairwise_df)),
-    
     s1.xCoord = pairwise_df$x_i,
     s1.yCoord = pairwise_df$y_i,
     s2.xCoord = pairwise_df$x_j,
     s2.yCoord = pairwise_df$y_j,
-    
-    s1.geo_distance = 0,
-    s1.corine = 0,
-    s1.spectral = 0,
-    
-    s2.geo_distance = pairwise_df$geo_distance_km,
-    s2.corine = pairwise_df$corine_bc,
-    s2.spectral = pairwise_df$spectral_dissim
+    site1_env,
+    site2_env,
+    check.names = FALSE
   )
-  
-  # The first six columns are required by gdm().
-  # Predictor columns must follow consistently
-  # for site 1 and site 2.
   
   if (anyNA(gdm_input) ||
       any(!is.finite(as.matrix(gdm_input)))) {
-    stop("Invalid GDM input values.")
+    stop("Missing or non-finite GDM input values.")
   }
   
-  # Mark as a GDM site-pair table.
-  class(gdm_input) <- c("gdmData", "data.frame")
-  
   # ---------------------------------------------------------------------------
-  # 13.2 Fit GDM subsets
+  # 15.3 DEFINE MODEL SUBSETS
   # ---------------------------------------------------------------------------
   
-  fit_gdm_subset <- function(predictors) {
+  corine_predictors <- paste0("corine_PC", seq_len(n_pca_axes))
+  spectral_predictors <- paste0("spectral_PC", seq_len(n_pca_axes))
+  
+  gdm_model_settings <- list(
+    distance = list(
+      predictors = character(0),
+      geo = TRUE
+    ),
+    corine = list(
+      predictors = corine_predictors,
+      geo = FALSE
+    ),
+    spectral = list(
+      predictors = spectral_predictors,
+      geo = FALSE
+    ),
+    distance_corine = list(
+      predictors = corine_predictors,
+      geo = TRUE
+    ),
+    distance_spectral = list(
+      predictors = spectral_predictors,
+      geo = TRUE
+    ),
+    corine_spectral = list(
+      predictors = c(
+        corine_predictors,
+        spectral_predictors
+      ),
+      geo = FALSE
+    ),
+    full = list(
+      predictors = c(
+        corine_predictors,
+        spectral_predictors
+      ),
+      geo = TRUE
+    )
+  )
+  
+  
+  
+  # ---------------------------------------------------------------------------
+  # 15.4 FUNCTION TO FIT GDM
+  # ---------------------------------------------------------------------------
+  
+  fit_gdm_model <- function(settings) {
     
-    site1_cols <- paste0("s1.", predictors)
-    site2_cols <- paste0("s2.", predictors)
+    predictors <- settings$predictors
     
-    selected_cols <- c(
+    # Geographic-only models have no environmental predictors.
+    
+    if (length(predictors) > 0) {
+      
+      site1_cols <- paste0("s1.", predictors)
+      site2_cols <- paste0("s2.", predictors)
+      
+    } else {
+      
+      site1_cols <- character(0)
+      site2_cols <- character(0)
+      
+    }
+    
+    # Required GDM columns.
+    
+    base_columns <- c(
       "distance",
       "weights",
       "s1.xCoord",
       "s1.yCoord",
       "s2.xCoord",
-      "s2.yCoord",
+      "s2.yCoord"
+    )
+    
+    columns <- c(
+      base_columns,
       site1_cols,
       site2_cols
     )
     
-    subset_data <- gdm_input[
-      , selected_cols, drop = FALSE
+    # Check that all columns exist.
+    
+    missing_columns <- setdiff(
+      columns,
+      names(gdm_input)
+    )
+    
+    if (length(missing_columns) > 0) {
+      stop(
+        "Missing GDM columns: ",
+        paste(missing_columns, collapse = ", ")
+      )
+    }
+    
+    model_data <- gdm_input[
+      , columns, drop = FALSE
     ]
     
-    class(subset_data) <- c("gdmData", "data.frame")
+    # Check numeric data.
     
-    # Map GDM predictor names to observed pairwise variables.
-    predictor_columns <- c(
-      geo_distance = "geo_distance_km",
-      corine = "corine_bc",
-      spectral = "spectral_dissim"
+    if (
+      anyNA(model_data) ||
+      any(!is.finite(as.matrix(model_data)))
+    ) {
+      stop("Missing or non-finite GDM values.")
+    }
+    
+    # Number of environmental predictors.
+    
+    n_environmental <- length(predictors)
+    
+    # Add one predictor for geographic distance
+    # when geo = TRUE.
+    
+    n_predictors <- n_environmental +
+      as.integer(settings$geo)
+    
+    if (n_predictors < 1) {
+      stop("GDM requires at least one predictor.")
+    }
+    
+    # Three I-splines for each predictor.
+    
+    spline_counts <- rep(
+      3L,
+      n_predictors
     )
     
-    # Calculate three knots from the actual pairwise
-    # dissimilarity/distance distribution.
-    predictor_knots <- unlist(
-      lapply(predictors, function(pred) {
-        
-        values <- pairwise_df[[
-          predictor_columns[[pred]]
-        ]]
-        
-        as.numeric(
-          stats::quantile(
-            values,
-            probs = c(0, 0.5, 1),
-            na.rm = TRUE,
-            names = FALSE
-          )
-        )
-      }),
-      use.names = FALSE
+    # Mark as GDM site-pair data.
+    
+    class(model_data) <- c(
+      "gdmData",
+      "data.frame"
     )
     
-    gdm::gdm(
-      data = subset_data,
-      geo = FALSE,
-      knots = predictor_knots
+    # Fit model.
+    
+    model <- gdm::gdm(
+      data = model_data,
+      geo = settings$geo,
+      splines = spline_counts
     )
+    
+    return(model)
   }
   
-  gdm_predictor_sets <- list(
-    distance = "geo_distance",
-    corine = "corine",
-    spectral = "spectral",
-    distance_corine = c("geo_distance", "corine"),
-    distance_spectral = c("geo_distance", "spectral"),
-    corine_spectral = c("corine", "spectral"),
-    full = c("geo_distance", "corine", "spectral")
-  )
+  # ---------------------------------------------------------------------------
+  # 15.5 FIT GDM MODELS
+  # ---------------------------------------------------------------------------
   
-  # Start with one model to detect formatting errors early.
+  gdm_models <- list()
   
-  message("Testing full GDM model...")
-  
-  gdm_full <- fit_gdm_subset(
-    gdm_predictor_sets$full
-  )
-  
-  message("Full GDM fitted successfully.")
-  
-  gdm_models <- list(full = gdm_full)
-  
-  for (model_name in setdiff(names(gdm_predictor_sets), "full")) {
+  for (model_name in names(gdm_model_settings)) {
     
     message("Fitting GDM: ", model_name)
     
-    gdm_models[[model_name]] <- fit_gdm_subset(
-      gdm_predictor_sets[[model_name]]
+    gdm_models[[model_name]] <- fit_gdm_model(
+      gdm_model_settings[[model_name]]
     )
   }
   
-  # Restore the intended order.
-  
-  gdm_models <- gdm_models[names(gdm_predictor_sets)]
-  
-  
   # ---------------------------------------------------------------------------
-  # 13.3 Extract GDM deviance explained
+  # 15.6 EXTRACT EXPLAINED DEVIANCE
   # ---------------------------------------------------------------------------
-  
-  get_gdm_deviance <- function(model) {
-    
-    value <- model$explained
-    
-    if (length(value) != 1 || !is.finite(value)) {
-      stop("Invalid GDM deviance explained.")
-    }
-    
-    # gdm usually reports explained deviance as a percentage.
-    # Convert to a fraction if necessary.
-    
-    if (value > 1) {
-      value <- value / 100
-    }
-    
-    as.numeric(value)
-  }
   
   gdm_summary <- tibble::tibble(
     model = names(gdm_models),
     n_pairs = nrow(pairwise_df),
-    deviance_explained_fraction = vapply(
+    deviance_explained_percent = vapply(
       gdm_models,
-      get_gdm_deviance,
+      function(m) as.numeric(m$explained),
       numeric(1)
     )
   ) %>%
     dplyr::mutate(
-      deviance_explained_percent =
-        100 * deviance_explained_fraction
+      deviance_explained_fraction =
+        deviance_explained_percent / 100
     )
+  
+  if (any(!is.finite(gdm_summary$deviance_explained_percent))) {
+    stop("Invalid GDM explained deviance.")
+  }
   
   print(gdm_summary)
   
+  # ---------------------------------------------------------------------------
+  # 15.7 DESCRIPTIVE DEVIANCE PARTITIONING
+  # ---------------------------------------------------------------------------
   
-  # ---------------------------------------------------------------------------
-  # 13.4 GDM variance partitioning
-  # ---------------------------------------------------------------------------
+  # These fractions describe in-sample changes
+  # in explained deviance between GDM subsets.
+  # They are not independent causal contributions.
   
   gdm_varpart <- three_predictor_partition(
     full = extract_model_value(
-      gdm_summary, "full", "deviance_explained_fraction"
+      gdm_summary,
+      "full",
+      "deviance_explained_fraction"
     ),
     distance_corine = extract_model_value(
-      gdm_summary, "distance_corine", "deviance_explained_fraction"
+      gdm_summary,
+      "distance_corine",
+      "deviance_explained_fraction"
     ),
     distance_spectral = extract_model_value(
-      gdm_summary, "distance_spectral", "deviance_explained_fraction"
+      gdm_summary,
+      "distance_spectral",
+      "deviance_explained_fraction"
     ),
     corine_spectral = extract_model_value(
-      gdm_summary, "corine_spectral", "deviance_explained_fraction"
+      gdm_summary,
+      "corine_spectral",
+      "deviance_explained_fraction"
     )
   )
   
   print(gdm_varpart)
   
-  
   # ---------------------------------------------------------------------------
-  # 13.5 Save GDM results
+  # 15.8 SAVE RESULTS
   # ---------------------------------------------------------------------------
   
   saveRDS(
@@ -736,6 +1105,14 @@ if (RUN_GDM) {
     file.path(varpart_dir, "pairwise_gdm_varpart_P2.rds")
   )
   
+  saveRDS(
+    list(
+      corine = corine_pca,
+      spectral = spectral_pca
+    ),
+    file.path(model_dir, "pairwise_gdm_pca_P2.rds")
+  )
+  
   readr::write_csv(
     gdm_summary,
     file.path(table_model_dir, "pairwise_gdm_model_summary_P2.csv")
@@ -745,37 +1122,9 @@ if (RUN_GDM) {
     gdm_varpart,
     file.path(table_varpart_dir, "pairwise_gdm_varpart_P2.csv")
   )
-}
-
-
-# =============================================================================
-# 14. FINAL SUMMARY
-# =============================================================================
-
-pairwise_summary <- pairwise_df %>%
-  dplyr::summarise(
-    n_pairs = dplyr::n(),
-    mean_jaccard = mean(jaccard_birds),
-    median_jaccard = median(jaccard_birds),
-    mean_corine_bc = mean(corine_bc),
-    median_corine_bc = median(corine_bc),
-    mean_spectral_dissim = mean(spectral_dissim),
-    median_spectral_dissim = median(spectral_dissim),
-    mean_distance_km = mean(geo_distance_km),
-    median_distance_km = median(geo_distance_km)
+  
+  readr::write_csv(
+    pca_summary,
+    file.path(table_model_dir, "pairwise_gdm_pca_summary_P2.csv")
   )
-
-print(pairwise_summary)
-
-message("--------------------------------------------------")
-message("PAIRWISE ANALYSIS COMPLETED")
-message("--------------------------------------------------")
-
-message("Grid cells: ", n_sites)
-message("Unique pairs: ", nrow(pairwise_df))
-
-if (!RUN_GDM) {
-  message("GDM fitting skipped: RUN_GDM = FALSE")
 }
-
-message("Pairwise results saved successfully.")

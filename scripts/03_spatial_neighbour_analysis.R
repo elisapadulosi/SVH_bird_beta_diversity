@@ -1,23 +1,31 @@
+
 # =============================================================================
 # 03_spatial_neighbour_analysis.R
 #
+# Project: Spectral Variation Hypothesis and bird beta diversity
+#
 # Purpose:
-# Analyse spatial bird community dissimilarity among neighbouring
-# 10 x 10 km atlas grid cells.
+# Analyse bird community turnover among neighbouring Czech atlas cells
+# using the updated Zenodo bird atlas and grid.
+#
+# Source:
+# https://zenodo.org/records/22958308
 #
 # Period:
-# P2 = 2014–2017
+# P2 = 2014-2017
 #
 # Predictors:
-# - CORINE land-cover composition dissimilarity (CLC2018)
-# - Landsat-derived multispectral composition dissimilarity
+# - CORINE 2018 land-cover dissimilarity
+# - Landsat multispectral composition dissimilarity
 #
 # Methods:
 # - Queen contiguity
-# - Jaccard dissimilarity
+# - Binary Jaccard dissimilarity
 # - Bray-Curtis dissimilarity
 # - Linear models
 # - Variance partitioning using adjusted R-squared
+#
+# Outputs are saved in the Zenodo-specific directories.
 # =============================================================================
 
 
@@ -27,7 +35,7 @@
 
 source("scripts/00_setup.R")
 
-message("Starting neighbour-cell spatial beta-diversity analysis...")
+message("Starting Zenodo neighbour-cell beta-diversity analysis...")
 
 
 # =============================================================================
@@ -55,6 +63,8 @@ spectral <- readRDS(
 # 2. STANDARDISE SITE IDENTIFIERS
 # =============================================================================
 
+# All datasets use Zenodo verbatimSiteID as siteID.
+
 grid <- grid %>%
   dplyr::mutate(siteID = as.character(siteID))
 
@@ -66,6 +76,28 @@ corine <- corine %>%
 
 spectral <- spectral %>%
   dplyr::mutate(siteID = as.character(siteID))
+
+
+# Verify unique and valid site identifiers.
+
+input_datasets <- list(
+  grid = grid,
+  bird = bird,
+  corine = corine,
+  spectral = spectral
+)
+
+for (dataset_name in names(input_datasets)) {
+  
+  ids <- input_datasets[[dataset_name]]$siteID
+  
+  if (anyNA(ids) || anyDuplicated(ids) > 0) {
+    stop(
+      "Missing or duplicated siteID values in: ",
+      dataset_name
+    )
+  }
+}
 
 
 # =============================================================================
@@ -97,24 +129,38 @@ if (length(corine_cols) == 0) {
 }
 
 if (!all(spectral_cols %in% names(spectral))) {
-  stop("Some multispectral class columns are missing.")
+  stop("Missing Landsat spectral class columns.")
+}
+
+# Verify the Landsat quality-control variables.
+
+required_spectral_metadata <- c(
+  "siteID",
+  "has_valid_spectral_data",
+  "valid_pixels",
+  "valid_fraction"
+)
+
+if (!all(required_spectral_metadata %in% names(spectral))) {
+  stop("Missing required Landsat metadata.")
 }
 
 
 # =============================================================================
-# 4. IDENTIFY CELLS WITH VALID DATA
+# 4. IDENTIFY CELLS WITH COMPLETE DATA
 # =============================================================================
 
-# Spectral compositions must contain valid classified pixels.
+# Retain cells with valid spectral information.
+# Cells with less than 80% coverage remain in the main analysis.
 
 valid_spectral_sites <- spectral %>%
   dplyr::filter(
-    has_valid_spectral_data,
+    !is.na(has_valid_spectral_data),
+    has_valid_spectral_data == TRUE,
+    !is.na(valid_pixels),
     valid_pixels > 0
   ) %>%
   dplyr::pull(siteID)
-
-# Keep sites available in all datasets.
 
 valid_sites <- Reduce(
   intersect,
@@ -132,7 +178,15 @@ message(
 )
 
 if (length(valid_sites) < 3) {
-  stop("Insufficient grid cells with complete input data.")
+  stop("Insufficient grid cells for analysis.")
+}
+
+if (length(valid_sites) != 557) {
+  warning(
+    "Expected 557 study cells, but found ",
+    length(valid_sites),
+    ". Check input datasets."
+  )
 }
 
 
@@ -142,43 +196,65 @@ if (length(valid_sites) < 3) {
 
 grid_valid <- grid %>%
   dplyr::filter(siteID %in% valid_sites) %>%
-  dplyr::arrange(siteID)
+  dplyr::arrange(siteID) %>%
+  sf::st_make_valid() %>%
+  sf::st_transform(3035)
 
-# Use an equal-area projected CRS.
-
-grid_valid <- sf::st_transform(
-  grid_valid,
-  3035
-)
-
-# Repair invalid geometries if necessary.
-
-grid_valid <- sf::st_make_valid(
-  grid_valid
-)
-
-# Check unique site identifiers.
-
-if (anyDuplicated(grid_valid$siteID) > 0) {
-  stop("Duplicate siteIDs found in spatial grid.")
+if (any(sf::st_is_empty(grid_valid))) {
+  stop("Empty grid geometries detected.")
 }
+
+if (!all(sf::st_is_valid(grid_valid))) {
+  stop("Invalid grid geometries detected.")
+}
+
 
 
 # =============================================================================
 # 6. IDENTIFY NEIGHBOURING GRID CELLS
 # =============================================================================
 
-message("Identifying neighbouring atlas cells...")
+message("Identifying neighbouring Zenodo atlas cells...")
 
 # Queen contiguity:
-# Two cells are neighbours if their boundaries touch,
-# including at a shared corner.
+# Cells sharing a boundary or a corner are considered neighbours.
+#
+# st_touches() uses the actual Zenodo geometries.
 
-neighbour_index <- sf::st_touches(
-  grid_valid
+neighbour_index <- sf::st_touches(grid_valid)
+
+neighbour_counts <- lengths(neighbour_index)
+
+message(
+  "Cells with at least one neighbour: ",
+  sum(neighbour_counts > 0)
 )
 
-# Convert neighbour indices into a table.
+message(
+  "Cells without neighbours: ",
+  sum(neighbour_counts == 0)
+)
+
+message(
+  "Maximum neighbours per cell: ",
+  max(neighbour_counts)
+)
+
+if (sum(neighbour_counts) == 0) {
+  stop(
+    "No neighbouring cells detected. ",
+    "Check the Zenodo grid geometries."
+  )
+}
+
+if (any(neighbour_counts == 0)) {
+  warning(
+    "Some cells have no neighbours and will not contribute ",
+    "to the neighbour-cell models."
+  )
+}
+
+# Convert neighbouring relationships into a table.
 
 neighbour_list <- purrr::map_dfr(
   seq_along(neighbour_index),
@@ -202,7 +278,48 @@ neighbour_list <- purrr::map_dfr(
   }
 )
 
-# Save neighbour relationships.
+
+# =============================================================================
+# 6.1 CHECK NEIGHBOUR RELATIONSHIP SYMMETRY
+# =============================================================================
+
+# If cell A is a neighbour of cell B,
+# cell B must also be a neighbour of cell A.
+#
+# Use select() to swap the two identifiers safely.
+
+reverse_pairs <- neighbour_list %>%
+  dplyr::select(
+    siteID = neighbour_siteID,
+    neighbour_siteID = siteID
+  )
+
+# Identify any non-reciprocal relationships.
+
+asymmetric_pairs <- dplyr::anti_join(
+  neighbour_list,
+  reverse_pairs,
+  by = c("siteID", "neighbour_siteID")
+)
+
+message(
+  "Asymmetric neighbour relationships: ",
+  nrow(asymmetric_pairs)
+)
+
+if (nrow(asymmetric_pairs) > 0) {
+  stop(
+    "Asymmetric neighbour relationships detected. ",
+    "Check the grid geometries and neighbour construction."
+  )
+}
+
+message("Neighbour relationships are symmetric.")
+
+
+# =============================================================================
+# 6.2 SAVE NEIGHBOUR RELATIONSHIPS
+# =============================================================================
 
 saveRDS(
   neighbour_list,
@@ -222,8 +339,6 @@ message(
 # 7. PREPARE COMPOSITION MATRICES
 # =============================================================================
 
-# Match all composition matrices to the same site order.
-
 site_order <- grid_valid$siteID
 
 bird <- bird %>%
@@ -238,15 +353,11 @@ spectral <- spectral %>%
   dplyr::filter(siteID %in% site_order) %>%
   dplyr::arrange(match(siteID, site_order))
 
-# Verify identical row order.
-
 stopifnot(
   identical(bird$siteID, site_order),
   identical(corine$siteID, site_order),
   identical(spectral$siteID, site_order)
 )
-
-# Convert compositions to matrices.
 
 bird_matrix <- as.matrix(
   bird[, bird_cols, drop = FALSE]
@@ -273,41 +384,48 @@ rownames(spectral_matrix) <- site_order
 # 8. CHECK COMPOSITION MATRICES
 # =============================================================================
 
-if (anyNA(bird_matrix) ||
-    anyNA(corine_matrix) ||
-    anyNA(spectral_matrix)) {
-  stop("Missing values found in composition matrices.")
+if (
+  any(!is.finite(bird_matrix)) ||
+  any(!is.finite(corine_matrix)) ||
+  any(!is.finite(spectral_matrix))
+) {
+  stop("Missing or non-finite composition values found.")
 }
 
 if (!all(bird_matrix %in% c(0, 1))) {
-  stop("Bird matrix must contain presence-absence data.")
+  stop("Bird matrix contains non-binary values.")
 }
-
-# Avoid undefined Jaccard dissimilarities for empty communities.
 
 if (any(rowSums(bird_matrix) == 0)) {
-  stop("Some bird communities contain no recorded species.")
+  stop("Empty bird communities detected.")
 }
 
-# Environmental compositions must sum to 1.
+if (any(corine_matrix < 0 | corine_matrix > 1)) {
+  stop("Invalid CORINE proportions detected.")
+}
+
+if (any(spectral_matrix < 0 | spectral_matrix > 1)) {
+  stop("Invalid Landsat proportions detected.")
+}
 
 if (any(abs(rowSums(corine_matrix) - 1) > 1e-4)) {
   stop("CORINE proportions do not sum to 1.")
 }
 
 if (any(abs(rowSums(spectral_matrix) - 1) > 1e-4)) {
-  stop("Multispectral proportions do not sum to 1.")
+  stop("Landsat proportions do not sum to 1.")
 }
+
+message("Composition matrix checks passed.")
 
 
 # =============================================================================
 # 9. CALCULATE DISSIMILARITY MATRICES
 # =============================================================================
 
-message("Calculating composition dissimilarities...")
+message("Calculating bird and environmental dissimilarities...")
 
-# Bird presence-absence:
-# Binary Jaccard dissimilarity.
+# Bird beta diversity: binary Jaccard.
 
 bird_dissim <- as.matrix(
   vegan::vegdist(
@@ -317,8 +435,7 @@ bird_dissim <- as.matrix(
   )
 )
 
-# CORINE:
-# Bray-Curtis dissimilarity between class proportions.
+# CORINE land-cover dissimilarity: Bray-Curtis.
 
 corine_dissim <- as.matrix(
   vegan::vegdist(
@@ -327,11 +444,7 @@ corine_dissim <- as.matrix(
   )
 )
 
-# Multispectral:
-# Bray-Curtis dissimilarity between class proportions.
-#
-# For two composition vectors summing to 1, Bray-Curtis equals:
-# 1 - sum(min(p_i, p_j))
+# Landsat multispectral dissimilarity: Bray-Curtis.
 
 spectral_dissim <- as.matrix(
   vegan::vegdist(
@@ -342,10 +455,8 @@ spectral_dissim <- as.matrix(
 
 
 # =============================================================================
-# 10. EXTRACT DISSIMILARITY FOR NEIGHBOUR PAIRS
+# 10. EXTRACT NEIGHBOUR-PAIR DISSIMILARITIES
 # =============================================================================
-
-# Match site IDs to matrix row indices.
 
 i <- match(
   neighbour_list$siteID,
@@ -357,7 +468,9 @@ j <- match(
   site_order
 )
 
-# Retrieve the dissimilarity corresponding to each neighbour pair.
+if (anyNA(i) || anyNA(j)) {
+  stop("Neighbour identifiers do not match matrix rows.")
+}
 
 neighbour_pair_metrics <- neighbour_list %>%
   dplyr::mutate(
@@ -366,26 +479,23 @@ neighbour_pair_metrics <- neighbour_list %>%
     spectral_dissim = spectral_dissim[cbind(i, j)]
   )
 
-# Verify calculated values.
+metric_cols <- c(
+  "jaccard_birds",
+  "bc_corine",
+  "spectral_dissim"
+)
 
-if (anyNA(
-  neighbour_pair_metrics[, c(
-    "jaccard_birds",
-    "bc_corine",
-    "spectral_dissim"
-  )]
-)) {
-  stop("Missing dissimilarity values found.")
+if (
+  any(!is.finite(as.matrix(
+    neighbour_pair_metrics[, metric_cols]
+  )))
+) {
+  stop("Invalid neighbour-pair dissimilarities.")
 }
-
-# Save pair-level dissimilarities.
 
 saveRDS(
   neighbour_pair_metrics,
-  file.path(
-    dir_model_data,
-    "neighbour_pair_metrics_P2.rds"
-  )
+  file.path(dir_model_data, "neighbour_pair_metrics_P2.rds")
 )
 
 
@@ -403,8 +513,6 @@ neighbour_grid_metrics <- neighbour_pair_metrics %>%
     .groups = "drop"
   )
 
-# Add spatial geometry and coverage information.
-
 neighbour_model_data <- grid_valid %>%
   dplyr::left_join(
     neighbour_grid_metrics,
@@ -418,11 +526,7 @@ neighbour_model_data <- grid_valid %>%
         valid_fraction
       ),
     by = "siteID"
-  )
-
-# Cells without neighbours cannot contribute to the models.
-
-neighbour_model_data <- neighbour_model_data %>%
+  ) %>%
   dplyr::filter(
     !is.na(n_neighbours),
     n_neighbours > 0,
@@ -430,8 +534,6 @@ neighbour_model_data <- neighbour_model_data %>%
     !is.na(mean_bc_corine),
     !is.na(mean_spectral_dissim)
   )
-
-# Create non-spatial model table.
 
 neighbour_model_df <- neighbour_model_data %>%
   sf::st_drop_geometry()
@@ -443,26 +545,17 @@ neighbour_model_df <- neighbour_model_data %>%
 
 saveRDS(
   neighbour_grid_metrics,
-  file.path(
-    dir_model_data,
-    "neighbour_grid_metrics_P2.rds"
-  )
+  file.path(dir_model_data, "neighbour_grid_metrics_P2.rds")
 )
 
 saveRDS(
   neighbour_model_data,
-  file.path(
-    dir_model_data,
-    "neighbour_model_data_P2.rds"
-  )
+  file.path(dir_model_data, "neighbour_model_data_P2.rds")
 )
 
 saveRDS(
   neighbour_model_df,
-  file.path(
-    dir_model_data,
-    "neighbour_model_df_P2.rds"
-  )
+  file.path(dir_model_data, "neighbour_model_df_P2.rds")
 )
 
 
@@ -472,7 +565,7 @@ saveRDS(
 
 message("Fitting neighbour-cell linear models...")
 
-# Full model: CORINE + multispectral dissimilarity.
+# Full model.
 
 model_full <- lm(
   mean_jaccard_birds ~
@@ -535,18 +628,6 @@ print(model_summary)
 # =============================================================================
 
 # Two-predictor variance partitioning using adjusted R-squared.
-#
-# Unique CORINE:
-# Full model - multispectral-only model
-#
-# Unique multispectral:
-# Full model - CORINE-only model
-#
-# Shared:
-# Full model - unique CORINE - unique multispectral
-#
-# Negative adjusted fractions are retained rather than
-# automatically rounded to zero.
 
 unique_corine <- r2_full - r2_spectral
 
@@ -572,6 +653,9 @@ varpart_neighbour <- tibble::tibble(
   percent = 100 * fraction
 )
 
+# Negative adjusted fractions are retained,
+# rather than automatically truncated to zero.
+
 print(varpart_neighbour)
 
 
@@ -589,17 +673,30 @@ varpart_dir <- file.path(
   "variance_partitioning"
 )
 
-dir.create(
-  model_dir,
-  recursive = TRUE,
-  showWarnings = FALSE
+model_summary_dir <- file.path(
+  dir_tables,
+  "model_summaries"
 )
 
-dir.create(
-  varpart_dir,
-  recursive = TRUE,
-  showWarnings = FALSE
+varpart_table_dir <- file.path(
+  dir_tables,
+  "variance_partitioning"
 )
+
+# Create all required directories.
+
+for (folder in c(
+  model_dir,
+  varpart_dir,
+  model_summary_dir,
+  varpart_table_dir
+)) {
+  dir.create(
+    folder,
+    recursive = TRUE,
+    showWarnings = FALSE
+  )
+}
 
 saveRDS(
   list(
@@ -624,8 +721,7 @@ saveRDS(
 readr::write_csv(
   model_summary,
   file.path(
-    dir_tables,
-    "model_summaries",
+    model_summary_dir,
     "neighbour_lm_model_summary_P2.csv"
   )
 )
@@ -633,8 +729,7 @@ readr::write_csv(
 readr::write_csv(
   varpart_neighbour,
   file.path(
-    dir_tables,
-    "variance_partitioning",
+    varpart_table_dir,
     "neighbour_variance_partitioning_P2.csv"
   )
 )
@@ -644,13 +739,11 @@ readr::write_csv(
 # 17. FINAL QUALITY CONTROL
 # =============================================================================
 
-# Verify that variance fractions sum to 1.
-
-if (abs(sum(varpart_neighbour$fraction) - 1) > 1e-8) {
+if (
+  abs(sum(varpart_neighbour$fraction) - 1) > 1e-8
+) {
   stop("Variance partitioning fractions do not sum to 1.")
 }
-
-# Check number of neighbouring cells.
 
 neighbour_summary <- neighbour_model_df %>%
   dplyr::summarise(
@@ -666,7 +759,7 @@ neighbour_summary <- neighbour_model_df %>%
 print(neighbour_summary)
 
 message("--------------------------------------------------")
-message("NEIGHBOUR-CELL ANALYSIS COMPLETED")
+message("ZENODO NEIGHBOUR-CELL ANALYSIS COMPLETED")
 message("--------------------------------------------------")
 
 message(

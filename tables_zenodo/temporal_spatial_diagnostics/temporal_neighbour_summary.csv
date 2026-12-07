@@ -1,0 +1,5 @@
+scenario,neighbour_type,n_sites,directed_links,mean_neighbours,min_neighbours,max_neighbours,isolated_sites
+all_557,queen,557,4124,7.403949730700179,2,8,0
+all_557,knn8,557,4456,8,8,8,0
+coverage_80,queen,549,4030,7.340619307832423,2,8,0
+coverage_80,knn8,549,4392,8,8,8,0

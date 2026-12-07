@@ -1,10 +1,16 @@
+
 # =============================================================================
 # 00_setup.R
 #
 # Project: Spectral Variation Hypothesis and bird beta diversity
+# Dataset: Czech breeding bird atlas, Zenodo record 22958308
 #
 # Purpose:
-# Define project paths, check required packages, and create output directories.
+# Define project paths, check required packages,
+# and create output directories.
+#
+# The updated workflow uses separate Zenodo directories
+# to preserve the original project results.
 # =============================================================================
 
 
@@ -12,18 +18,26 @@
 # 1. CHECK PROJECT DIRECTORY
 # =============================================================================
 
-# The script must be run from the root of the RStudio project.
-
 if (!file.exists("SVH_beta_diversity.Rproj")) {
+  
   stop(
     "Project file not found. ",
-    "Open the SVH_beta_diversity RStudio project before running the scripts."
+    "Open the SVH_beta_diversity RStudio project ",
+    "before running the scripts."
+  )
+}
+
+if (!file.exists("scripts/00_setup.R")) {
+  
+  stop(
+    "The scripts directory was not found. ",
+    "Run the analysis from the project root."
   )
 }
 
 
 # =============================================================================
-# 2. CHECK AND LOAD REQUIRED PACKAGES
+# 2. CHECK REQUIRED PACKAGES
 # =============================================================================
 
 required_packages <- c(
@@ -39,10 +53,11 @@ required_packages <- c(
   "vegan",
   "gdm",
   "purrr",
-  "units"
+  "units",
+  "spdep",
+  "ggspatial",
+  "viridis"
 )
-
-# Identify packages that are not installed.
 
 missing_packages <- required_packages[
   !vapply(
@@ -53,18 +68,21 @@ missing_packages <- required_packages[
   )
 ]
 
-# Stop with a clear message if packages are missing.
-
-if (length(missing_packages) > 0) {
+if (length(missing_packages) > 0L) {
   
   stop(
-    "The following packages are missing: ",
-    paste(missing_packages, collapse = ", "),
-    "\nInstall them using install.packages()."
+    "Missing required packages: ",
+    paste(
+      missing_packages,
+      collapse = ", "
+    ),
+    "\nInstall the missing packages before running ",
+    "the analysis."
   )
 }
 
-# Load required packages.
+# Load packages for compatibility with the
+# existing analysis scripts.
 
 invisible(
   lapply(
@@ -79,15 +97,22 @@ invisible(
 # 3. DEFINE PROJECT DIRECTORIES
 # =============================================================================
 
-# Main directories
+# Raw input data
 
 dir_raw <- "raw_data"
-dir_processed <- "processed_data"
-dir_output <- "output"
-dir_figures <- "figures"
-dir_tables <- "tables"
 
-# Raw data directories
+# Updated Zenodo outputs
+# Keep these separate from the original project.
+
+dir_processed <- "processed_data_zenodo"
+dir_output <- "output_zenodo"
+dir_figures <- "figures_zenodo"
+dir_tables <- "tables_zenodo"
+
+
+# ---------------------------------------------------------------------------
+# 3.1 Raw input directories
+# ---------------------------------------------------------------------------
 
 dir_bird_raw <- file.path(
   dir_raw,
@@ -109,7 +134,10 @@ dir_spectral_raw <- file.path(
   "LANDSAT"
 )
 
-# Processed data directories
+
+# ---------------------------------------------------------------------------
+# 3.2 Processed data directories
+# ---------------------------------------------------------------------------
 
 dir_bird_processed <- file.path(
   dir_processed,
@@ -141,18 +169,30 @@ dir_model_data <- file.path(
 # 4. CREATE OUTPUT DIRECTORIES
 # =============================================================================
 
-# These folders are created automatically if they do not exist.
+# Do not create or modify any of the original
+# processed_data, output, figures or tables folders.
 
 output_dirs <- c(
   dir_processed,
+  
   dir_bird_processed,
   dir_grid_processed,
   dir_corine_processed,
   dir_spectral_processed,
   dir_model_data,
+  
   dir_output,
-  file.path(dir_output, "models"),
-  file.path(dir_output, "variance_partitioning"),
+  
+  file.path(
+    dir_output,
+    "models"
+  ),
+  
+  file.path(
+    dir_output,
+    "variance_partitioning"
+  ),
+  
   dir_figures,
   dir_tables
 )
@@ -171,26 +211,60 @@ for (folder in output_dirs) {
 # 5. DEFINE RAW INPUT FILE PATHS
 # =============================================================================
 
+
 # ---------------------------------------------------------------------------
 # 5.1 Czech breeding bird atlas
 # ---------------------------------------------------------------------------
 
-bird_atlas_path <- file.path(
+# Source:
+# https://zenodo.org/records/22958308
+#
+# P1: 1985-1989
+# P2: 2014-2017
+
+bird_records_p1_path <- file.path(
   dir_bird_raw,
-  "Czech_bird_atlas_data.csv"
+  "records_1985_1989.csv"
+)
+
+bird_records_p2_path <- file.path(
+  dir_bird_raw,
+  "records_2014_2017.csv"
+)
+
+bird_events_p1_path <- file.path(
+  dir_bird_raw,
+  "events_1985_1989.csv"
+)
+
+bird_events_p2_path <- file.path(
+  dir_bird_raw,
+  "events_2014_2017.csv"
 )
 
 
 # ---------------------------------------------------------------------------
-# 5.2 Atlas grid
+# 5.2 Zenodo atlas grid
 # ---------------------------------------------------------------------------
 
-# GeoPackage containing the atlas grid.
-# The analysis uses the 10 x 10 km grid.
+# Original atlas grid:
+# 678 cells in layer grid2.
+#
+# Analytical grid:
+# 557 cells after the >= 80% Czechia coverage filter.
 
-atlas_grid_path <- file.path(
+zenodo_grid_path <- file.path(
   dir_grid_raw,
-  "all_scales_atlas.gpkg"
+  "grids.gpkg"
+)
+
+atlas_grid_path <- zenodo_grid_path
+
+atlas_grid_layer <- "grid2"
+
+zenodo_grid_metadata_path <- file.path(
+  dir_grid_raw,
+  "grids_metadata_1985-1989_2001-2003_2014-2017.csv"
 )
 
 
@@ -198,7 +272,7 @@ atlas_grid_path <- file.path(
 # 5.3 CORINE Land Cover
 # ---------------------------------------------------------------------------
 
-# CORINE Land Cover 1990: P1
+# CORINE 1990 for P1
 
 corine_p1_path <- file.path(
   dir_corine_raw,
@@ -206,7 +280,7 @@ corine_p1_path <- file.path(
   "U2000_CLC1990_V2020_20u1.tif"
 )
 
-# CORINE Land Cover 2018: P2
+# CORINE 2018 for P2
 
 corine_p2_path <- file.path(
   dir_corine_raw,
@@ -219,20 +293,20 @@ corine_p2_path <- file.path(
 # 5.4 Landsat multispectral composition
 # ---------------------------------------------------------------------------
 
-# CSV generated in Google Earth Engine by the spectral classification
-# and grid-cell composition workflow.
+# Generated in Google Earth Engine from the
+# shared 30-class multispectral classification.
 #
-# The CSV contains the proportional composition of 30 multispectral
-# classes for each atlas grid cell in P1 and P2.
+# The file contains class proportions for
+# each atlas grid cell and period.
 
 spectral_composition_path <- file.path(
   dir_spectral_raw,
-  "RS04C_multispectral_composition_grid.csv"
+  "RS04C_multispectral_composition_grid_zenodo.csv"
 )
 
 
 # =============================================================================
-# 6. SET GLOBAL OPTIONS
+# 6. GLOBAL OPTIONS
 # =============================================================================
 
 options(
@@ -242,7 +316,44 @@ options(
 
 
 # =============================================================================
-# 7. COMPLETION
+# 7. PROJECT INFORMATION
 # =============================================================================
+
+message("==============================================")
+message("SVH BETA DIVERSITY - ZENODO WORKFLOW")
+message("==============================================")
+
+message(
+  "Project directory: ",
+  normalizePath(
+    getwd(),
+    winslash = "/"
+  )
+)
+
+message(
+  "R version: ",
+  getRversion()
+)
+
+message(
+  "Processed data: ",
+  dir_processed
+)
+
+message(
+  "Model outputs: ",
+  dir_output
+)
+
+message(
+  "Figures: ",
+  dir_figures
+)
+
+message(
+  "Tables: ",
+  dir_tables
+)
 
 message("Project setup completed successfully.")

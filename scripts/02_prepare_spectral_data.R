@@ -1,20 +1,29 @@
-# 02_prepare_spectral_data.R
 
+# =============================================================================
+# 02_prepare_spectral_data.R
+#
+# Project: Spectral Variation Hypothesis and bird beta diversity
+# Dataset: Czech breeding bird atlas, Zenodo record 22958308
+#
 # Purpose:
-# Import, validate, and prepare Landsat-derived multispectral composition.
+# Import, validate and prepare Landsat-derived multispectral composition.
 #
 # Input:
-# RS04C_multispectral_composition_grid.csv
+# RS04C_multispectral_composition_grid_zenodo.csv
 #
-# Periods:
-# P1 = 1985–1989 (Landsat 5 TM)
-# P2 = 2014–2017 (Landsat 8 OLI)
+# P1: 1985-1989 (Landsat 5 TM)
+# P2: 2014-2017 (Landsat 8 OLI)
 #
-# The 30 multispectral classes were obtained using a common
-# unsupervised k-means classification in Google Earth Engine.
+# The 30 multispectral classes were defined using one shared
+# k-means classifier trained on samples from both periods.
 #
-# Each grid cell is represented by the proportions of valid
-# classified pixels belonging to each spectral class.
+# The proportions of the 30 classes are calculated among
+# valid classified pixels within each grid cell.
+#
+# The valid_fraction variable describes Landsat data coverage
+# and is not one of the 30 class proportions.
+#
+# Outputs are written to processed_data_zenodo and tables_zenodo.
 # =============================================================================
 
 
@@ -24,6 +33,17 @@
 
 source("scripts/00_setup.R")
 
+EXPECTED_CELLS <- 557L
+EXPECTED_CLASSES <- 30L
+EXPECTED_COVERAGE_CELLS <- 549L
+
+CLASS_TOLERANCE <- 1e-4
+COVERAGE_THRESHOLD <- 0.80
+
+message("==============================================")
+message("PREPARING ZENODO LANDSAT COMPOSITION")
+message("==============================================")
+
 
 # =============================================================================
 # 1. LOAD MULTISPECTRAL COMPOSITION
@@ -31,33 +51,36 @@ source("scripts/00_setup.R")
 
 message("Loading Landsat multispectral composition...")
 
-spectral_path <- file.path(
-  dir_spectral_raw,
-  "RS04C_multispectral_composition_grid.csv"
-)
-
-if (!file.exists(spectral_path)) {
+if (!file.exists(spectral_composition_path)) {
+  
   stop(
-    "Missing Landsat composition CSV: ",
-    spectral_path
+    "Missing Landsat composition CSV:\n",
+    spectral_composition_path,
+    "\nComplete the GEE composition export first."
   )
 }
 
 spectral_raw <- readr::read_csv(
-  spectral_path,
+  spectral_composition_path,
   show_col_types = FALSE
 )
 
-message("Rows imported: ", nrow(spectral_raw))
-
-print(names(spectral_raw))
+message(
+  "Rows imported: ",
+  nrow(spectral_raw)
+)
 
 
 # =============================================================================
 # 2. CHECK REQUIRED COLUMNS
 # =============================================================================
 
-required_columns <- c(
+spectral_cols <- sprintf(
+  "spec_class_%02d",
+  seq_len(EXPECTED_CLASSES)
+)
+
+metadata_columns <- c(
   "siteID",
   "period",
   "valid_pixels",
@@ -66,65 +89,91 @@ required_columns <- c(
   "class_sum"
 )
 
+required_columns <- c(
+  metadata_columns,
+  spectral_cols
+)
+
 missing_columns <- setdiff(
   required_columns,
   names(spectral_raw)
 )
 
-if (length(missing_columns) > 0) {
+if (length(missing_columns) > 0L) {
+  
   stop(
-    "Missing required columns: ",
-    paste(missing_columns, collapse = ", ")
+    "Missing Landsat CSV columns:\n",
+    paste(
+      missing_columns,
+      collapse = ", "
+    )
   )
 }
 
-# Expected class columns: spec_class_01 ... spec_class_30.
-
-spectral_cols <- sprintf(
-  "spec_class_%02d",
-  1:30
+message(
+  "All ",
+  EXPECTED_CLASSES,
+  " spectral class columns are present."
 )
-
-missing_classes <- setdiff(
-  spectral_cols,
-  names(spectral_raw)
-)
-
-if (length(missing_classes) > 0) {
-  stop(
-    "Missing spectral class columns: ",
-    paste(missing_classes, collapse = ", ")
-  )
-}
 
 
 # =============================================================================
-# 3. CLEAN IDENTIFIERS
+# 3. CLEAN AND VALIDATE IDENTIFIERS
 # =============================================================================
 
 spectral_data <- spectral_raw %>%
   dplyr::mutate(
-    siteID = as.character(siteID),
-    period = as.character(period)
-  ) %>%
-  dplyr::filter(
-    period %in% c("P1", "P2")
+    siteID = trimws(
+      as.character(siteID)
+    ),
+    period = trimws(
+      as.character(period)
+    )
   )
 
-# Check unique site-period combinations.
-
-duplicates <- spectral_data %>%
-  dplyr::count(siteID, period) %>%
-  dplyr::filter(n > 1)
-
-if (nrow(duplicates) > 0) {
-  stop("Duplicate siteID-period combinations found.")
+if (
+  anyNA(spectral_data$siteID) ||
+  any(!nzchar(spectral_data$siteID))
+) {
+  stop(
+    "Missing or empty Landsat siteID values."
+  )
 }
 
-# Confirm that the expected periods are present.
+if (
+  anyNA(spectral_data$period) ||
+  !all(spectral_data$period %in% c("P1", "P2"))
+) {
+  stop(
+    "Unexpected or missing period values ",
+    "in the Landsat composition CSV."
+  )
+}
 
-if (!setequal(unique(spectral_data$period), c("P1", "P2"))) {
-  stop("Expected both P1 and P2 in the Landsat CSV.")
+if (
+  !setequal(
+    unique(spectral_data$period),
+    c("P1", "P2")
+  )
+) {
+  stop(
+    "The Landsat CSV must contain both P1 and P2."
+  )
+}
+
+duplicates <- spectral_data %>%
+  dplyr::count(
+    siteID,
+    period
+  ) %>%
+  dplyr::filter(n > 1L)
+
+if (nrow(duplicates) > 0L) {
+  
+  stop(
+    "Duplicate siteID-period combinations ",
+    "found in Landsat composition."
+  )
 }
 
 
@@ -143,8 +192,20 @@ numeric_columns <- c(
 for (column in numeric_columns) {
   
   if (!is.numeric(spectral_data[[column]])) {
+    
     stop(
       "Expected numeric values in column: ",
+      column
+    )
+  }
+  
+  if (
+    anyNA(spectral_data[[column]]) ||
+    any(!is.finite(spectral_data[[column]]))
+  ) {
+    
+    stop(
+      "Missing or non-finite values in column: ",
       column
     )
   }
@@ -152,97 +213,213 @@ for (column in numeric_columns) {
 
 
 # =============================================================================
-# 5. CHECK PIXEL COVERAGE
+# 5. CHECK PIXEL COUNTS AND COVERAGE
 # =============================================================================
 
-# Coverage must range from 0 to 1.
-
-if (any(
-  spectral_data$valid_fraction < 0 |
-  spectral_data$valid_fraction > 1,
-  na.rm = TRUE
-)) {
-  stop("Invalid spectral coverage values detected.")
+if (
+  any(spectral_data$potential_pixels <= 0) ||
+  any(spectral_data$valid_pixels < 0) ||
+  any(
+    spectral_data$valid_pixels >
+    spectral_data$potential_pixels
+  )
+) {
+  
+  stop(
+    "Invalid Landsat pixel counts."
+  )
 }
 
-# Check pixel counts.
-
-if (any(
-  spectral_data$valid_pixels < 0 |
-  spectral_data$potential_pixels < 0 |
-  spectral_data$valid_pixels > spectral_data$potential_pixels,
-  na.rm = TRUE
-)) {
-  stop("Invalid pixel counts detected.")
+if (
+  any(spectral_data$valid_fraction < 0) ||
+  any(spectral_data$valid_fraction > 1)
+) {
+  
+  stop(
+    "Landsat valid_fraction must be between 0 and 1."
+  )
 }
 
+# The proportions used by the models require
+# at least one valid classified pixel per cell.
+#
+# This check will be applied again after matching
+# the Landsat table to the analytical atlas grid.
+
+spectral_data <- spectral_data %>%
+  dplyr::mutate(
+    has_valid_spectral_data =
+      valid_pixels > 0
+  )
+
 
 # =============================================================================
-# 6. CHECK SPECTRAL COMPOSITION
+# 6. CHECK SPECTRAL CLASS COMPOSITIONS
 # =============================================================================
-
-# Calculate the sum of the 30 class proportions.
 
 spectral_matrix <- as.matrix(
-  spectral_data[, spectral_cols, drop = FALSE]
+  spectral_data[
+    ,
+    spectral_cols,
+    drop = FALSE
+  ]
 )
+
+storage.mode(spectral_matrix) <- "double"
+
+if (
+  any(!is.finite(spectral_matrix)) ||
+  any(spectral_matrix < 0) ||
+  any(spectral_matrix > 1)
+) {
+  
+  stop(
+    "Invalid spectral class proportions."
+  )
+}
 
 spectral_data$class_sum_R <- rowSums(
   spectral_matrix
 )
 
-# Check that valid class proportions range from 0 to 1.
-
-if (any(
-  spectral_matrix < 0 | spectral_matrix > 1,
-  na.rm = TRUE
-)) {
-  stop("Invalid spectral class proportions detected.")
-}
-
-# Cells with valid classified pixels must sum to 1.
+# A valid multispectral composition contains
+# proportions that sum to one.
+#
+# Rows without any valid pixels may legitimately
+# sum to zero before the atlas-grid selection.
 
 valid_rows <- spectral_data$valid_pixels > 0
 
-if (any(
-  abs(spectral_data$class_sum_R[valid_rows] - 1) > 1e-4,
-  na.rm = TRUE
-)) {
+invalid_class_sums <- valid_rows &
+  abs(
+    spectral_data$class_sum_R - 1
+  ) > CLASS_TOLERANCE
+
+if (any(invalid_class_sums)) {
+  
   stop(
-    "Some spectral compositions do not sum to 1."
+    "Some Landsat compositions with valid pixels ",
+    "do not sum to one."
   )
 }
 
-# Do not treat cells without valid pixels as valid compositions.
+# Compare class sums calculated in R with the
+# corresponding values exported by Google Earth Engine.
 
-spectral_data <- spectral_data %>%
-  dplyr::mutate(
-    has_valid_spectral_data = valid_pixels > 0
+if (
+  any(
+    abs(
+      spectral_data$class_sum_R -
+      spectral_data$class_sum
+    ) > CLASS_TOLERANCE
   )
+) {
+  
+  stop(
+    "GEE class_sum values differ from ",
+    "the sums recalculated in R."
+  )
+}
 
-message("Spectral composition quality checks passed.")
+# If no valid classified pixels were recorded,
+# the corresponding class composition must be zero.
 
+if (
+  any(
+    !valid_rows &
+    abs(spectral_data$class_sum_R) >
+    CLASS_TOLERANCE
+  )
+) {
+  
+  stop(
+    "Some cells without valid pixels contain ",
+    "nonzero spectral class proportions."
+  )
+}
 
-# =============================================================================
-# 7. ALIGN SPECTRAL DATA WITH THE SELECTED ATLAS GRID
-# =============================================================================
-
-message("Aligning Landsat data with the selected atlas grid...")
-
-# Load grid after applying the 80% border-area threshold.
-grid_10km <- readRDS(
-  file.path(dir_grid_processed, "grid_10km.rds")
+message(
+  "Spectral class composition checks passed."
 )
 
-grid_sites <- as.character(grid_10km$siteID)
 
-# Check that all selected grid cells are present
-# in the original Landsat dataset.
+# =============================================================================
+# 7. LOAD AND CHECK THE ANALYTICAL ATLAS GRID
+# =============================================================================
+
+message(
+  "Aligning Landsat data with the Zenodo grid..."
+)
+
+grid_path <- file.path(
+  dir_grid_processed,
+  "grid_10km.rds"
+)
+
+if (!file.exists(grid_path)) {
+  
+  stop(
+    "Processed Zenodo grid not found:\n",
+    grid_path,
+    "\nRun 02_prepare_processed_data.R first."
+  )
+}
+
+grid_10km <- readRDS(
+  grid_path
+)
+
+if (!inherits(grid_10km, "sf")) {
+  stop(
+    "Processed Zenodo grid is not an sf object."
+  )
+}
+
+if (!("siteID" %in% names(grid_10km))) {
+  stop(
+    "Processed Zenodo grid has no siteID column."
+  )
+}
+
+grid_sites <- trimws(
+  as.character(
+    grid_10km$siteID
+  )
+)
+
+if (
+  anyNA(grid_sites) ||
+  any(!nzchar(grid_sites)) ||
+  anyDuplicated(grid_sites) > 0L
+) {
+  
+  stop(
+    "Invalid or duplicated analytical grid siteIDs."
+  )
+}
+
+if (
+  length(grid_sites) != EXPECTED_CELLS
+) {
+  
+  stop(
+    "Expected ", EXPECTED_CELLS,
+    " Zenodo analytical grid cells; found ",
+    length(grid_sites)
+  )
+}
+
+
+# =============================================================================
+# 8. VALIDATE LANDSAT COVERAGE OF THE STUDY GRID
+# =============================================================================
 
 for (selected_period in c("P1", "P2")) {
   
   available_sites <- spectral_data %>%
-    dplyr::filter(period == selected_period) %>%
+    dplyr::filter(
+      period == selected_period
+    ) %>%
     dplyr::pull(siteID)
   
   missing_sites <- setdiff(
@@ -252,92 +429,231 @@ for (selected_period in c("P1", "P2")) {
   
   message(
     selected_period,
-    ": missing selected grid cells = ",
+    " missing retained grid cells: ",
     length(missing_sites)
   )
   
-  if (length(missing_sites) > 0) {
+  if (length(missing_sites) > 0L) {
+    
     stop(
-      "Missing Landsat data for selected atlas cells in ",
-      selected_period
+      selected_period,
+      ": missing Landsat composition for ",
+      length(missing_sites),
+      " analytical grid cells."
     )
   }
 }
 
-# Retain only cells belonging to the selected atlas grid.
+
+# =============================================================================
+# 9. RETAIN AND ALIGN THE 557 ANALYTICAL CELLS
+# =============================================================================
+
 spectral_data <- spectral_data %>%
   dplyr::filter(
     siteID %in% grid_sites
   )
 
-# Check number of rows.
-message(
-  "Spectral composition rows after grid selection: ",
-  nrow(spectral_data)
-)
-
-# Check that each period has exactly one row per grid cell.
-period_counts <- spectral_data %>%
-  dplyr::count(period)
-
-print(period_counts)
-
 if (
-  any(period_counts$n != length(grid_sites))
+  nrow(spectral_data) !=
+  2L * EXPECTED_CELLS
 ) {
+  
   stop(
-    "Number of spectral records does not match the selected grid."
+    "Expected ",
+    2L * EXPECTED_CELLS,
+    " Landsat site-period records; found ",
+    nrow(spectral_data)
   )
 }
-# =============================================================================
-# 8. SEPARATE P1 AND P2
-# =============================================================================
+
+# All retained cells require valid multispectral
+# compositions in both periods.
+
+if (any(
+  !spectral_data$has_valid_spectral_data
+)) {
+  
+  stop(
+    "One or more retained grid cells have ",
+    "no valid Landsat-classified pixels."
+  )
+}
+
+# Separate the periods and order them according
+# to the same grid-site sequence.
 
 spectral_composition_P1 <- spectral_data %>%
-  dplyr::filter(period == "P1") %>%
-  dplyr::arrange(siteID)
+  dplyr::filter(
+    period == "P1"
+  ) %>%
+  dplyr::mutate(
+    siteID = factor(
+      siteID,
+      levels = grid_sites
+    )
+  ) %>%
+  dplyr::arrange(siteID) %>%
+  dplyr::mutate(
+    siteID = as.character(siteID)
+  )
 
 spectral_composition_P2 <- spectral_data %>%
-  dplyr::filter(period == "P2") %>%
-  dplyr::arrange(siteID)
+  dplyr::filter(
+    period == "P2"
+  ) %>%
+  dplyr::mutate(
+    siteID = factor(
+      siteID,
+      levels = grid_sites
+    )
+  ) %>%
+  dplyr::arrange(siteID) %>%
+  dplyr::mutate(
+    siteID = as.character(siteID)
+  )
+
+if (
+  nrow(spectral_composition_P1) != EXPECTED_CELLS ||
+  nrow(spectral_composition_P2) != EXPECTED_CELLS
+) {
+  
+  stop(
+    "Unexpected number of Landsat grid cells."
+  )
+}
+
+if (
+  !identical(
+    spectral_composition_P1$siteID,
+    grid_sites
+  ) ||
+  !identical(
+    spectral_composition_P2$siteID,
+    grid_sites
+  )
+) {
+  
+  stop(
+    "Landsat P1 and P2 siteIDs are not ",
+    "aligned with the analytical grid."
+  )
+}
+
+# Keep the combined dataset in a predictable order.
+
+spectral_data <- dplyr::bind_rows(
+  spectral_composition_P1,
+  spectral_composition_P2
+)
+
+message(
+  "Verified: 557 Landsat compositions per period."
+)
 
 
 # =============================================================================
-# 9. COVERAGE SUMMARY
+# 10. SUMMARISE LANDSAT DATA COVERAGE
 # =============================================================================
 
 spectral_summary <- spectral_data %>%
   dplyr::group_by(period) %>%
   dplyr::summarise(
+    
     n_cells = dplyr::n(),
+    
     n_valid_cells = sum(
-      has_valid_spectral_data,
-      na.rm = TRUE
+      has_valid_spectral_data
     ),
+    
     mean_valid_fraction = mean(
-      valid_fraction,
-      na.rm = TRUE
+      valid_fraction
     ),
+    
     median_valid_fraction = median(
-      valid_fraction,
-      na.rm = TRUE
+      valid_fraction
     ),
+    
     n_below_50_percent = sum(
-      valid_fraction < 0.50,
-      na.rm = TRUE
+      valid_fraction < 0.50
     ),
+    
     n_below_80_percent = sum(
-      valid_fraction < 0.80,
-      na.rm = TRUE
+      valid_fraction < COVERAGE_THRESHOLD
     ),
+    
     .groups = "drop"
   )
 
-print(spectral_summary)
+print(
+  spectral_summary,
+  width = Inf
+)
 
 
 # =============================================================================
-# 10. SAVE PROCESSED DATA
+# 11. CHECK THE TEMPORAL LANDSAT COVERAGE SUBSET
+# =============================================================================
+
+# Temporal sensitivity analysis:
+#
+# Retain a site only when both P1 and P2 have
+# at least 80% valid Landsat pixel coverage.
+
+coverage_P1 <- spectral_composition_P1 %>%
+  dplyr::select(
+    siteID,
+    valid_fraction_P1 = valid_fraction
+  )
+
+coverage_P2 <- spectral_composition_P2 %>%
+  dplyr::select(
+    siteID,
+    valid_fraction_P2 = valid_fraction
+  )
+
+coverage_both <- dplyr::inner_join(
+  coverage_P1,
+  coverage_P2,
+  by = "siteID"
+)
+
+coverage_both <- coverage_both %>%
+  dplyr::mutate(
+    passes_80_percent =
+      valid_fraction_P1 >= COVERAGE_THRESHOLD &
+      valid_fraction_P2 >= COVERAGE_THRESHOLD
+  )
+
+n_coverage_cells <- sum(
+  coverage_both$passes_80_percent
+)
+
+message(
+  "Cells with >=80% Landsat coverage ",
+  "in both periods: ",
+  n_coverage_cells
+)
+
+if (
+  n_coverage_cells !=
+  EXPECTED_COVERAGE_CELLS
+) {
+  
+  stop(
+    "Unexpected Landsat coverage subset size.\n",
+    "Expected: ",
+    EXPECTED_COVERAGE_CELLS,
+    "\nObserved: ",
+    n_coverage_cells,
+    "\nCheck the GEE composition CSV ",
+    "and the coverage definition."
+  )
+}
+
+
+# =============================================================================
+# 12. SAVE PROCESSED LANDSAT COMPOSITION
 # =============================================================================
 
 saveRDS(
@@ -374,20 +690,40 @@ readr::write_csv(
 
 
 # =============================================================================
-# 11. FINAL MESSAGE
+# 13. FINAL CHECKS
 # =============================================================================
 
-message("--------------------------------------------------")
-message("LANDSAT DATA PREPARATION COMPLETED")
-message("--------------------------------------------------")
+stopifnot(
+  
+  nrow(spectral_composition_P1) ==
+    EXPECTED_CELLS,
+  
+  nrow(spectral_composition_P2) ==
+    EXPECTED_CELLS,
+  
+  length(spectral_cols) ==
+    EXPECTED_CLASSES,
+  
+  identical(
+    spectral_composition_P1$siteID,
+    spectral_composition_P2$siteID
+  ),
+  
+  n_coverage_cells ==
+    EXPECTED_COVERAGE_CELLS
+)
+
+message("==============================================")
+message("ZENODO LANDSAT DATA PREPARATION COMPLETED")
+message("==============================================")
 
 message(
-  "P1 rows: ",
+  "P1 cells: ",
   nrow(spectral_composition_P1)
 )
 
 message(
-  "P2 rows: ",
+  "P2 cells: ",
   nrow(spectral_composition_P2)
 )
 
@@ -396,4 +732,17 @@ message(
   length(spectral_cols)
 )
 
-message("Processed Landsat composition data saved successfully.")
+message(
+  "Coverage sensitivity subset: ",
+  n_coverage_cells,
+  " cells"
+)
+
+message(
+  "Processed data saved to: ",
+  dir_spectral_processed
+)
+
+message(
+  "Original project data and outputs unchanged."
+)

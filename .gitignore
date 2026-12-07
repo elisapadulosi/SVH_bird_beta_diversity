@@ -56,3 +56,17 @@ Thumbs.db
 # Generated atlas grid for Earth Engine upload
 # Recreated using gee/00_prepare_grid_for_GEE.R
 /gee/grid_upload/
+
+# Local scripts not included in the public repository
+/local_scripts/
+/figures/study_area/
+
+# =============================================================================
+# Updated Zenodo workflow - generated data and model outputs
+# =============================================================================
+
+/processed_data_zenodo/
+/output_zenodo/
+
+# Additional local input data
+/data/bird_atlas/

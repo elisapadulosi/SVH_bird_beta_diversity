@@ -1,151 +1,280 @@
+
 # =============================================================================
 # 02_prepare_processed_data.R
 #
 # Project: Spectral Variation Hypothesis and bird beta diversity
+# Dataset: Czech breeding bird atlas, Zenodo record 22958308
 #
 # Purpose:
-# Prepare analysis-ready datasets from original input data.
+# Prepare analysis-ready data for the updated Zenodo workflow.
 #
-# Part A: Atlas grid and bird community composition
-# Part B: CORINE land-cover composition 
-# Part C: Multispectral composition 
+# Part A: Atlas grid and bird presence-absence matrices
+# Part B: CORINE land-cover composition
 #
-# Atlas periods:
-# P1 = 1985–1989 (second breeding bird atlas)
-# P2 = 2014–2017 (fourth breeding bird atlas)
+# P1: Bird atlas 1985-1989; CORINE 1990
+# P2: Bird atlas 2014-2017; CORINE 2018
+#
+# Landsat composition is prepared separately in:
+# scripts/02_prepare_spectral_data.R
+#
+# Outputs are written only to Zenodo-specific directories.
 # =============================================================================
 
 
 # =============================================================================
-# 0. PROJECT SETUP
+# 0. SETUP
 # =============================================================================
 
 source("scripts/00_setup.R")
 
+EXPECTED_TOTAL_CELLS <- 678L
+EXPECTED_ANALYSIS_CELLS <- 557L
+EXPECTED_SPECIES <- 228L
+EXPECTED_CORINE_CLASSES <- 30L
+
+message("==============================================")
+message("PREPARING ZENODO BIRD AND CORINE DATA")
+message("==============================================")
+
+
 # =============================================================================
-# PART A — ATLAS GRID AND BIRD COMMUNITY DATA
+# PART A - ATLAS GRID AND BIRD COMMUNITY DATA
 # =============================================================================
 
 
 # =============================================================================
-# 1. LOAD AND PREPARE THE ATLAS GRID
+# 1. LOAD ZENODO ATLAS GRID
 # =============================================================================
 
-message("Preparing the 10 x 10 km atlas grid...")
+message("Loading Zenodo atlas grid...")
 
-# Load the original atlas grid.
+if (!file.exists(atlas_grid_path)) {
+  stop("Atlas grid not found: ", atlas_grid_path)
+}
+
+available_layers <- sf::st_layers(
+  atlas_grid_path
+)$name
+
+if (!(atlas_grid_layer %in% available_layers)) {
+  stop(
+    "Required grid layer not found: ",
+    atlas_grid_layer
+  )
+}
+
 atlas_grid_raw <- sf::st_read(
   atlas_grid_path,
-  layer = "all_scales_atlas_5",
+  layer = atlas_grid_layer,
   quiet = TRUE
 )
 
-# Keep 10 x 10 km atlas cells with at least 80% of their area within Czechia.
+if (nrow(atlas_grid_raw) != EXPECTED_TOTAL_CELLS) {
+  stop(
+    "Expected ", EXPECTED_TOTAL_CELLS,
+    " original grid cells; found ",
+    nrow(atlas_grid_raw)
+  )
+}
+
+required_grid_columns <- c(
+  "verbatimSiteID",
+  "croppedAreaProportion"
+)
+
+missing_grid_columns <- setdiff(
+  required_grid_columns,
+  names(atlas_grid_raw)
+)
+
+if (length(missing_grid_columns) > 0L) {
+  stop(
+    "Missing grid columns: ",
+    paste(missing_grid_columns, collapse = ", ")
+  )
+}
+
+if (is.na(sf::st_crs(atlas_grid_raw))) {
+  stop("Zenodo atlas grid has no CRS.")
+}
+
+if (any(sf::st_is_empty(atlas_grid_raw))) {
+  stop("Zenodo atlas grid contains empty geometries.")
+}
+
+if (
+  anyNA(atlas_grid_raw$croppedAreaProportion) ||
+  any(
+    atlas_grid_raw$croppedAreaProportion < 0 |
+    atlas_grid_raw$croppedAreaProportion > 1
+  )
+) {
+  stop("Invalid croppedAreaProportion values.")
+}
+
+
+# =============================================================================
+# 2. FILTER AND PREPARE THE ANALYTICAL GRID
+# =============================================================================
+
+# Retain cells with at least 80% of their area
+# within Czechia.
 
 grid_10km <- atlas_grid_raw %>%
+  
   dplyr::filter(
-    scalingID == 1,
-    croppedAreaPercent >= 0.80
+    croppedAreaProportion >= 0.80
   ) %>%
+  
   dplyr::mutate(
-    siteID = as.character(siteID)
+    siteID = trimws(
+      as.character(verbatimSiteID)
+    )
   )
 
-# Check that site identifiers are unique.
-if (anyDuplicated(grid_10km$siteID) > 0) {
-  stop("Duplicate siteID values found in the 10 km atlas grid.")
+if (
+  anyNA(grid_10km$siteID) ||
+  any(!nzchar(grid_10km$siteID)) ||
+  anyDuplicated(grid_10km$siteID) > 0L
+) {
+  stop("Invalid or duplicated analytical grid siteIDs.")
 }
 
-# Check for missing identifiers.
-if (anyNA(grid_10km$siteID)) {
-  stop("Missing siteID values found in the atlas grid.")
+if (nrow(grid_10km) != EXPECTED_ANALYSIS_CELLS) {
+  stop(
+    "Expected ", EXPECTED_ANALYSIS_CELLS,
+    " retained grid cells; found ",
+    nrow(grid_10km)
+  )
 }
 
-# Validate geometries and transform to an equal-area CRS.
 grid_10km <- grid_10km %>%
   sf::st_make_valid() %>%
   sf::st_transform(3035)
 
-# Check number of grid cells.
-n_grid_cells <- nrow(grid_10km)
+if (any(sf::st_is_empty(grid_10km))) {
+  stop("Invalid analytical grid geometries.")
+}
 
-message("Atlas grid cells: ", n_grid_cells)
+message(
+  "Original grid cells: ",
+  nrow(atlas_grid_raw)
+)
 
-# Save processed grid.
+message(
+  "Retained grid cells: ",
+  nrow(grid_10km)
+)
+
+message(
+  "Excluded grid cells: ",
+  nrow(atlas_grid_raw) - nrow(grid_10km)
+)
+
 saveRDS(
   grid_10km,
-  file.path(dir_grid_processed, "grid_10km.rds")
+  file.path(
+    dir_grid_processed,
+    "grid_10km.rds"
+  )
+)
+
+grid_ids <- as.character(
+  grid_10km$siteID
 )
 
 
 # =============================================================================
-# 2. LOAD ORIGINAL BIRD ATLAS DATA
+# 3. LOAD ZENODO BIRD RECORDS
 # =============================================================================
 
-message("Loading Czech breeding bird atlas data...")
+message("Loading bird atlas records...")
 
-bird_raw <- readr::read_csv(
-  bird_atlas_path,
+bird_raw_P1 <- readr::read_csv(
+  bird_records_p1_path,
   show_col_types = FALSE
+) %>%
+  dplyr::mutate(
+    period = "P1"
+  )
+
+bird_raw_P2 <- readr::read_csv(
+  bird_records_p2_path,
+  show_col_types = FALSE
+) %>%
+  dplyr::mutate(
+    period = "P2"
+  )
+
+bird_raw <- dplyr::bind_rows(
+  bird_raw_P1,
+  bird_raw_P2
 )
 
-# Check required columns.
 required_bird_columns <- c(
-  "siteID",
-  "scalingID",
-  "samplingPeriodID",
+  "verbatimSiteID",
+  "gridID",
   "scientificName",
   "taxonRank",
   "recordFilter",
-  "breedingCategoryID",
-  "startYear",
-  "endYear"
+  "breedingCategory",
+  "period"
 )
 
-missing_columns <- setdiff(
+missing_bird_columns <- setdiff(
   required_bird_columns,
   names(bird_raw)
 )
 
-if (length(missing_columns) > 0) {
+if (length(missing_bird_columns) > 0L) {
   stop(
-    "Missing required bird atlas columns: ",
-    paste(missing_columns, collapse = ", ")
+    "Missing bird record columns: ",
+    paste(missing_bird_columns, collapse = ", ")
   )
 }
 
 
 # =============================================================================
-# 3. SELECT THE TWO ATLAS PERIODS
+# 4. FILTER BIRD RECORDS
 # =============================================================================
 
-# P1 corresponds to samplingPeriodID 2.
-# P2 corresponds to samplingPeriodID 4.
+# The same selection criteria are used for P1 and P2:
+#
+# - Zenodo gridID == 2
+# - taxonRank == "species"
+# - recordFilter == 1
+# - breeding categories A, B and C
+# - retained analytical grid cells
+#
+# Repeated records of the same species within the
+# same cell and period are reduced to one presence.
 
 bird_records_clean <- bird_raw %>%
+  
   dplyr::filter(
-    scalingID == 1,
-    samplingPeriodID %in% c(2, 4),
-    taxonRank == "species"
+    gridID == 2,
+    taxonRank == "species",
+    recordFilter == 1,
+    breedingCategory %in% c("A", "B", "C"),
+    !is.na(verbatimSiteID),
+    !is.na(scientificName)
   ) %>%
-  dplyr::filter(
-    !is.na(siteID),
-    !is.na(scientificName),
-    !is.na(startYear),
-    !is.na(endYear)
-  ) %>%
+  
   dplyr::mutate(
-    siteID = as.character(siteID),
-    scientificName = trimws(scientificName),
-    period = dplyr::case_when(
-      samplingPeriodID == 2 ~ "P1",
-      samplingPeriodID == 4 ~ "P2"
+    siteID = trimws(
+      as.character(verbatimSiteID)
+    ),
+    scientificName = trimws(
+      as.character(scientificName)
     )
   ) %>%
+  
   dplyr::filter(
-    scientificName != "",
-    siteID %in% grid_10km$siteID
+    nzchar(siteID),
+    nzchar(scientificName),
+    siteID %in% grid_ids
   ) %>%
+  
   dplyr::distinct(
     siteID,
     period,
@@ -153,20 +282,12 @@ bird_records_clean <- bird_raw %>%
     .keep_all = TRUE
   )
 
-# Check that period identifiers match the expected years.
-unexpected_periods <- bird_records_clean %>%
-  dplyr::filter(
-    (period == "P1" &
-       (startYear != 1985 | endYear != 1989)) |
-      (period == "P2" &
-         (startYear != 2014 | endYear != 2017))
-  )
-
-if (nrow(unexpected_periods) > 0) {
-  stop("Some bird records have unexpected atlas-period years.")
+if (!all(
+  c("P1", "P2") %in% bird_records_clean$period
+)) {
+  stop("Missing bird records in P1 or P2.")
 }
 
-# Save cleaned records.
 saveRDS(
   bird_records_clean,
   file.path(
@@ -175,13 +296,10 @@ saveRDS(
   )
 )
 
-
-# =============================================================================
-# 4. CHECK BIRD RECORDS BY PERIOD
-# =============================================================================
-
 bird_period_summary <- bird_records_clean %>%
+  
   dplyr::group_by(period) %>%
+  
   dplyr::summarise(
     n_cells = dplyr::n_distinct(siteID),
     n_species = dplyr::n_distinct(scientificName),
@@ -193,38 +311,77 @@ print(bird_period_summary)
 
 
 # =============================================================================
-# 5. CREATE BIRD PRESENCE–ABSENCE MATRICES
+# 5. SHARED SPECIES LIST
 # =============================================================================
 
-message("Creating bird presence-absence matrices...")
-
-# Use the same species columns in both periods (important for temporal Jaccard).
+# Both period matrices must use exactly the same
+# species columns, including species absent in
+# one period but present in the other.
 
 all_species <- sort(
-  unique(bird_records_clean$scientificName)
+  unique(
+    bird_records_clean$scientificName
+  )
 )
 
-if (length(all_species) == 0) {
-  stop("No bird species found after filtering.")
+if (length(all_species) != EXPECTED_SPECIES) {
+  stop(
+    "Expected ", EXPECTED_SPECIES,
+    " species across P1 and P2; found ",
+    length(all_species),
+    ". Check bird record filtering."
+  )
 }
 
-make_bird_pa <- function(data, selected_period, species_names) {
-  
-  # Retain cells with atlas records in the selected period.
-  # A cell without records is not automatically treated as a cell with zero species.
+
+# =============================================================================
+# 6. CREATE PRESENCE-ABSENCE MATRICES
+# =============================================================================
+
+make_bird_pa <- function(
+    data,
+    selected_period,
+    species_names,
+    expected_site_ids
+) {
   
   period_records <- data %>%
-    dplyr::filter(period == selected_period)
+    dplyr::filter(
+      period == selected_period
+    )
   
-  if (nrow(period_records) == 0) {
-    stop("No bird records found for ", selected_period)
+  if (nrow(period_records) == 0L) {
+    stop("No bird records for ", selected_period)
   }
   
-  period_sites <- sort(unique(period_records$siteID))
+  observed_ids <- unique(
+    period_records$siteID
+  )
   
-  # Create presence-absence matrix.
+  missing_ids <- setdiff(
+    expected_site_ids,
+    observed_ids
+  )
+  
+  if (length(missing_ids) > 0L) {
+    stop(
+      selected_period,
+      " lacks bird records for ",
+      length(missing_ids),
+      " retained grid cells."
+    )
+  }
+  
+  # Only cells with actual records are used.
+  # Missing cells are not treated as zero-richness sites.
+  
   pa <- period_records %>%
-    dplyr::distinct(siteID, scientificName) %>%
+    
+    dplyr::distinct(
+      siteID,
+      scientificName
+    ) %>%
+    
     dplyr::mutate(
       presence = 1L,
       scientificName = factor(
@@ -232,81 +389,79 @@ make_bird_pa <- function(data, selected_period, species_names) {
         levels = species_names
       )
     ) %>%
+    
     tidyr::pivot_wider(
       id_cols = siteID,
       names_from = scientificName,
       values_from = presence,
       values_fill = 0L,
       names_expand = TRUE
-    )
-  
-  # Keep a consistent cell order.
-  pa <- pa %>%
-    dplyr::filter(siteID %in% period_sites) %>%
+    ) %>%
+    
     dplyr::arrange(siteID) %>%
+    
     dplyr::select(
       siteID,
       dplyr::all_of(species_names)
     )
   
-  # Ensure that all species columns contain 0 or 1.
+  if (
+    nrow(pa) != length(expected_site_ids) ||
+    !setequal(pa$siteID, expected_site_ids)
+  ) {
+    stop(
+      "Unexpected siteIDs in ",
+      selected_period,
+      " presence-absence matrix."
+    )
+  }
+  
   species_matrix <- as.matrix(
     pa[, species_names, drop = FALSE]
   )
   
-  if (!all(species_matrix %in% c(0, 1))) {
-    stop("Presence-absence matrix contains values other than 0 and 1.")
+  if (
+    anyNA(species_matrix) ||
+    !all(species_matrix %in% c(0, 1))
+  ) {
+    stop(
+      "Invalid presence-absence values in ",
+      selected_period
+    )
   }
   
-  return(pa)
+  pa
 }
 
-
-# =============================================================================
-# 6. CREATE P1 AND P2 MATRICES
-# =============================================================================
 
 bird_pa_P1 <- make_bird_pa(
   data = bird_records_clean,
   selected_period = "P1",
-  species_names = all_species
+  species_names = all_species,
+  expected_site_ids = grid_ids
 )
 
 bird_pa_P2 <- make_bird_pa(
   data = bird_records_clean,
   selected_period = "P2",
-  species_names = all_species
+  species_names = all_species,
+  expected_site_ids = grid_ids
 )
 
-# Verify identical species columns.
-if (!identical(names(bird_pa_P1), names(bird_pa_P2))) {
-  stop("P1 and P2 presence-absence matrices have different columns.")
-}
-
-# Verify unique cell identifiers.
-stopifnot(
-  anyDuplicated(bird_pa_P1$siteID) == 0,
-  anyDuplicated(bird_pa_P2$siteID) == 0
-)
-
-# Verify that all retained grid cells have bird records in both periods
-
-grid_ids <- as.character(grid_10km$siteID)
-
-missing_P1 <- setdiff(grid_ids, bird_pa_P1$siteID)
-missing_P2 <- setdiff(grid_ids, bird_pa_P2$siteID)
-
-if (length(missing_P1) > 0 || length(missing_P2) > 0) {
+if (
+  !identical(
+    names(bird_pa_P1),
+    names(bird_pa_P2)
+  ) ||
+  !identical(
+    bird_pa_P1$siteID,
+    bird_pa_P2$siteID
+  )
+) {
   stop(
-    "Some retained grid cells lack bird records in P1 or P2."
+    "P1 and P2 bird matrices are not aligned."
   )
 }
-
-message("All retained grid cells have bird records in both periods.")
-
-# =============================================================================
-# 7. SAVE BIRD PRESENCE–ABSENCE MATRICES
-# =============================================================================
 
 saveRDS(
   bird_pa_P1,
@@ -326,23 +481,38 @@ saveRDS(
 
 
 # =============================================================================
-# 8. CREATE SUMMARY
+# 7. BIRD DATA SUMMARY
 # =============================================================================
 
 bird_summary <- tibble::tibble(
   period = c("P1", "P2"),
-  years = c("1985-1989", "2014-2017"),
+  
+  years = c(
+    "1985-1989",
+    "2014-2017"
+  ),
+  
   n_cells = c(
     nrow(bird_pa_P1),
     nrow(bird_pa_P2)
   ),
+  
   n_species_columns = c(
-    ncol(bird_pa_P1) - 1,
-    ncol(bird_pa_P2) - 1
+    ncol(bird_pa_P1) - 1L,
+    ncol(bird_pa_P2) - 1L
   ),
+  
   mean_richness = c(
-    mean(rowSums(bird_pa_P1[, -1, drop = FALSE])),
-    mean(rowSums(bird_pa_P2[, -1, drop = FALSE]))
+    mean(
+      rowSums(
+        bird_pa_P1[, -1, drop = FALSE]
+      )
+    ),
+    mean(
+      rowSums(
+        bird_pa_P2[, -1, drop = FALSE]
+      )
+    )
   )
 )
 
@@ -356,66 +526,34 @@ readr::write_csv(
   )
 )
 
+message("Part A completed: bird community data.")
+
 
 # =============================================================================
-# 9. FINAL CHECKS
-# =============================================================================
-
-message("--------------------------------------------------")
-message("PART A COMPLETED")
-message("--------------------------------------------------")
-
-message("Grid cells: ", nrow(grid_10km))
-message("Species across both periods: ", length(all_species))
-message("P1 cells with bird records: ", nrow(bird_pa_P1))
-message("P2 cells with bird records: ", nrow(bird_pa_P2))
-
-message("Bird community datasets saved successfully.")
-
-# =============================================================================
-# PART B — CORINE LAND-COVER COMPOSITION
-#
-# Purpose:
-# Calculate proportional land-cover composition within each
-# 10 x 10 km atlas grid cell.
-#
-# Periods:
-# P1 = CORINE Land Cover 1990
-# P2 = CORINE Land Cover 2018
-#
-# Method:
-# Area-weighted extraction of categorical raster classes.
+# PART B - CORINE LAND-COVER COMPOSITION
 # =============================================================================
 
 
 # =============================================================================
-# 10. CHECK REQUIRED PACKAGES
+# 8. CHECK CORINE INPUTS
 # =============================================================================
 
-if (!requireNamespace("exactextractr", quietly = TRUE)) {
-  stop(
-    "Package 'exactextractr' is required. ",
-    "Install it with install.packages('exactextractr')."
-  )
-}
-
-message("Preparing CORINE land-cover composition...")
-
-
-# =============================================================================
-# 11. CHECK CORINE INPUT FILES
-# =============================================================================
+message("Preparing CORINE compositions...")
 
 corine_paths <- list(
   P1 = corine_p1_path,
   P2 = corine_p2_path
 )
 
-missing_corine <- unlist(corine_paths)[
-  !file.exists(unlist(corine_paths))
+missing_corine <- unlist(
+  corine_paths
+)[
+  !file.exists(
+    unlist(corine_paths)
+  )
 ]
 
-if (length(missing_corine) > 0) {
+if (length(missing_corine) > 0L) {
   stop(
     "Missing CORINE raster files:\n",
     paste(missing_corine, collapse = "\n")
@@ -424,7 +562,7 @@ if (length(missing_corine) > 0) {
 
 
 # =============================================================================
-# 12. FUNCTION: EXTRACT CORINE CLASS PROPORTIONS
+# 9. EXTRACT CORINE CLASS PROPORTIONS
 # =============================================================================
 
 make_corine_composition <- function(
@@ -433,32 +571,31 @@ make_corine_composition <- function(
     period_label
 ) {
   
-  message("Processing CORINE composition for ", period_label)
+  message(
+    "Extracting CORINE composition: ",
+    period_label
+  )
   
-  # ---------------------------------------------------------------------------
-  # 12.1 Load categorical CORINE raster
-  # ---------------------------------------------------------------------------
+  corine_raster <- terra::rast(
+    raster_path
+  )
   
-  corine_raster <- terra::rast(raster_path)
-  
-  if (terra::nlyr(corine_raster) != 1) {
-    stop("Expected a single-layer CORINE raster.")
+  if (terra::nlyr(corine_raster) != 1L) {
+    stop(
+      "Expected a single-layer CORINE raster."
+    )
   }
   
   names(corine_raster) <- "clc"
-  
-  # ---------------------------------------------------------------------------
-  # 12.2 Transform grid to raster CRS
-  # ---------------------------------------------------------------------------
   
   grid_extract <- sf::st_transform(
     grid_sf,
     terra::crs(corine_raster)
   )
   
-  # ---------------------------------------------------------------------------
-  # 12.3 Extract raster values and pixel coverage fractions
-  # ---------------------------------------------------------------------------
+  # Area coverage is represented by fractional
+  # raster-cell intersections, as in the
+  # original processing workflow.
   
   extracted <- exactextractr::exact_extract(
     corine_raster,
@@ -466,37 +603,73 @@ make_corine_composition <- function(
     progress = TRUE
   )
   
-  # ---------------------------------------------------------------------------
-  # 12.4 Calculate covered area for each CORINE class
-  # ---------------------------------------------------------------------------
+  if (length(extracted) != nrow(grid_sf)) {
+    stop(
+      "CORINE extraction did not return ",
+      "one result per grid cell."
+    )
+  }
   
   corine_long <- purrr::map2_dfr(
     extracted,
     grid_extract$siteID,
+    
     function(pixel_data, site_id) {
       
-      if (is.null(pixel_data) || nrow(pixel_data) == 0) {
+      if (
+        is.null(pixel_data) ||
+        nrow(pixel_data) == 0L
+      ) {
         return(tibble::tibble())
       }
       
+      pixel_data <- tibble::as_tibble(
+        pixel_data
+      )
+      
+      # exactextractr returns the raster band under
+      # its layer name ("clc"), along with
+      # "coverage_fraction".
+      #
+      # The fallback handles installations that
+      # return a generic "value" column.
+      
+      if (
+        !("clc" %in% names(pixel_data)) &&
+        "value" %in% names(pixel_data)
+      ) {
+        pixel_data <- dplyr::rename(
+          pixel_data,
+          clc = value
+        )
+      }
+      
+      if (!all(
+        c("clc", "coverage_fraction") %in%
+        names(pixel_data)
+      )) {
+        stop(
+          "Unexpected CORINE extraction columns."
+        )
+      }
+      
       pixel_data %>%
-        tibble::as_tibble() %>%
-        dplyr::rename(
-          clc = dplyr::any_of("value")
-        ) %>%
+        
         dplyr::filter(
           !is.na(clc),
           !is.na(coverage_fraction),
           coverage_fraction > 0
         ) %>%
+        
         dplyr::group_by(clc) %>%
+        
         dplyr::summarise(
           covered_area = sum(
-            coverage_fraction,
-            na.rm = TRUE
+            coverage_fraction
           ),
           .groups = "drop"
         ) %>%
+        
         dplyr::mutate(
           siteID = as.character(site_id),
           period = period_label
@@ -504,27 +677,66 @@ make_corine_composition <- function(
     }
   )
   
-  if (nrow(corine_long) == 0) {
-    stop("No valid CORINE pixels found for ", period_label)
+  if (nrow(corine_long) == 0L) {
+    stop(
+      "No valid CORINE data for ",
+      period_label
+    )
   }
   
-  # ---------------------------------------------------------------------------
-  # 12.5 Convert class frequencies into proportions
-  # ---------------------------------------------------------------------------
+  # Verify that every retained cell has at least
+  # one valid classified CORINE pixel.
+  
+  extracted_site_ids <- unique(
+    corine_long$siteID
+  )
+  
+  missing_sites <- setdiff(
+    as.character(grid_sf$siteID),
+    extracted_site_ids
+  )
+  
+  if (length(missing_sites) > 0L) {
+    stop(
+      "CORINE ", period_label,
+      ": no valid raster values for ",
+      length(missing_sites),
+      " retained cells."
+    )
+  }
+  
+  if (
+    any(!is.finite(corine_long$covered_area)) ||
+    any(corine_long$covered_area <= 0)
+  ) {
+    stop("Invalid CORINE extraction weights.")
+  }
   
   corine_long <- corine_long %>%
-    dplyr::group_by(siteID, period) %>%
-    dplyr::mutate(
-      total_covered_area = sum(covered_area),
-      proportion = covered_area / total_covered_area
+    
+    dplyr::group_by(
+      siteID,
+      period
     ) %>%
+    
+    dplyr::mutate(
+      total_covered_area = sum(
+        covered_area
+      ),
+      
+      proportion =
+        covered_area / total_covered_area
+    ) %>%
+    
     dplyr::ungroup() %>%
+    
     dplyr::mutate(
       corine_class = paste0(
         "corine_",
         as.integer(clc)
       )
     ) %>%
+    
     dplyr::select(
       siteID,
       period,
@@ -532,38 +744,31 @@ make_corine_composition <- function(
       proportion
     )
   
-  # ---------------------------------------------------------------------------
-  # 12.6 Create wide composition table
-  # ---------------------------------------------------------------------------
-  
   corine_wide <- corine_long %>%
+    
     dplyr::select(
       siteID,
       corine_class,
       proportion
     ) %>%
+    
     tidyr::pivot_wider(
       names_from = corine_class,
       values_from = proportion,
       values_fill = 0
     ) %>%
+    
     dplyr::arrange(siteID)
   
-  # ---------------------------------------------------------------------------
-  # 12.7 Return both long and wide tables
-  # ---------------------------------------------------------------------------
-  
-  return(
-    list(
-      long = corine_long,
-      wide = corine_wide
-    )
+  list(
+    long = corine_long,
+    wide = corine_wide
   )
 }
 
 
 # =============================================================================
-# 13. CALCULATE CORINE COMPOSITION FOR P1 AND P2
+# 10. PROCESS BOTH CORINE PERIODS
 # =============================================================================
 
 corine_P1 <- make_corine_composition(
@@ -580,19 +785,38 @@ corine_P2 <- make_corine_composition(
 
 
 # =============================================================================
-# 14. ALIGN CORINE CLASSES BETWEEN PERIODS
+# 11. ALIGN CLASS COLUMNS BETWEEN PERIODS
 # =============================================================================
-
-# Both periods must contain the same CORINE class columns for spatial and temporal dissimilarity calculations.
 
 all_corine_classes <- sort(
   union(
-    setdiff(names(corine_P1$wide), "siteID"),
-    setdiff(names(corine_P2$wide), "siteID")
+    setdiff(
+      names(corine_P1$wide),
+      "siteID"
+    ),
+    setdiff(
+      names(corine_P2$wide),
+      "siteID"
+    )
   )
 )
 
-align_corine_classes <- function(data, class_names) {
+if (
+  length(all_corine_classes) !=
+  EXPECTED_CORINE_CLASSES
+) {
+  stop(
+    "Expected ", EXPECTED_CORINE_CLASSES,
+    " CORINE classes; found ",
+    length(all_corine_classes)
+  )
+}
+
+align_corine_classes <- function(
+    data,
+    class_names,
+    expected_site_ids
+) {
   
   missing_classes <- setdiff(
     class_names,
@@ -603,74 +827,109 @@ align_corine_classes <- function(data, class_names) {
     data[[class_name]] <- 0
   }
   
-  data %>%
+  data <- data %>%
     dplyr::select(
       siteID,
       dplyr::all_of(class_names)
     ) %>%
     dplyr::arrange(siteID)
+  
+  if (
+    nrow(data) != length(expected_site_ids) ||
+    !setequal(data$siteID, expected_site_ids) ||
+    anyDuplicated(data$siteID) > 0L
+  ) {
+    stop(
+      "CORINE siteID mismatch after alignment."
+    )
+  }
+  
+  data
 }
+
 
 corine_composition_P1 <- align_corine_classes(
   corine_P1$wide,
-  all_corine_classes
+  all_corine_classes,
+  grid_ids
 )
 
 corine_composition_P2 <- align_corine_classes(
   corine_P2$wide,
-  all_corine_classes
+  all_corine_classes,
+  grid_ids
 )
 
 
 # =============================================================================
-# 15. QUALITY CONTROL
+# 12. CORINE QUALITY CHECKS
 # =============================================================================
-
-# Check that both periods have identical columns.
 
 if (!identical(
   names(corine_composition_P1),
   names(corine_composition_P2)
 )) {
-  stop("CORINE class columns differ between P1 and P2.")
+  stop(
+    "CORINE class columns differ between periods."
+  )
 }
 
-# Check unique cell identifiers.
+if (!identical(
+  corine_composition_P1$siteID,
+  corine_composition_P2$siteID
+)) {
+  stop(
+    "CORINE cell order differs between periods."
+  )
+}
 
-if (
-  anyDuplicated(corine_composition_P1$siteID) > 0 ||
-  anyDuplicated(corine_composition_P2$siteID) > 0
+check_corine_sums <- function(
+    data,
+    period_label
 ) {
-  stop("Duplicate siteID values found in CORINE composition.")
+  
+  values <- as.matrix(
+    data[, -1, drop = FALSE]
+  )
+  
+  if (
+    any(!is.finite(values)) ||
+    any(values < 0) ||
+    any(values > 1)
+  ) {
+    stop(
+      "Invalid CORINE proportions: ",
+      period_label
+    )
+  }
+  
+  sums <- rowSums(values)
+  
+  if (any(abs(sums - 1) > 1e-6)) {
+    stop(
+      "CORINE proportions do not sum to 1: ",
+      period_label
+    )
+  }
+  
+  sums
 }
 
-# Calculate row sums.
-
-corine_sums_P1 <- rowSums(
-  corine_composition_P1[, -1, drop = FALSE]
+corine_sums_P1 <- check_corine_sums(
+  corine_composition_P1,
+  "P1"
 )
 
-corine_sums_P2 <- rowSums(
-  corine_composition_P2[, -1, drop = FALSE]
+corine_sums_P2 <- check_corine_sums(
+  corine_composition_P2,
+  "P2"
 )
 
-# Check sums equal 1, allowing small numerical differences.
-
-tolerance <- 1e-6
-
-if (any(abs(corine_sums_P1 - 1) > tolerance)) {
-  stop("Some P1 CORINE proportions do not sum to 1.")
-}
-
-if (any(abs(corine_sums_P2 - 1) > tolerance)) {
-  stop("Some P2 CORINE proportions do not sum to 1.")
-}
-
-message("CORINE composition quality checks passed.")
+message("CORINE quality checks passed.")
 
 
 # =============================================================================
-# 16. SAVE PROCESSED CORINE DATA
+# 13. SAVE CORINE COMPOSITIONS
 # =============================================================================
 
 saveRDS(
@@ -688,8 +947,6 @@ saveRDS(
     "corine_composition_P2.rds"
   )
 )
-
-# Save long-format data for checks
 
 saveRDS(
   corine_P1$long,
@@ -709,24 +966,32 @@ saveRDS(
 
 
 # =============================================================================
-# 17. CREATE CORINE DATA SUMMARY
+# 14. CORINE SUMMARY TABLE
 # =============================================================================
 
 corine_summary <- tibble::tibble(
   period = c("P1", "P2"),
-  corine_year = c(1990, 2018),
+  
+  corine_year = c(
+    1990L,
+    2018L
+  ),
+  
   n_cells = c(
     nrow(corine_composition_P1),
     nrow(corine_composition_P2)
   ),
-  n_classes = c(
+  
+  n_classes = rep(
     length(all_corine_classes),
-    length(all_corine_classes)
+    2
   ),
+  
   min_class_sum = c(
     min(corine_sums_P1),
     min(corine_sums_P2)
   ),
+  
   max_class_sum = c(
     max(corine_sums_P1),
     max(corine_sums_P2)
@@ -745,21 +1010,44 @@ readr::write_csv(
 
 
 # =============================================================================
-# 18. FINAL MESSAGE
+# 15. FINAL CHECKS
 # =============================================================================
 
-message("--------------------------------------------------")
-message("PART B COMPLETED")
-message("--------------------------------------------------")
+stopifnot(
+  nrow(grid_10km) ==
+    EXPECTED_ANALYSIS_CELLS,
+  
+  nrow(bird_pa_P1) ==
+    EXPECTED_ANALYSIS_CELLS,
+  
+  nrow(bird_pa_P2) ==
+    EXPECTED_ANALYSIS_CELLS,
+  
+  nrow(corine_composition_P1) ==
+    EXPECTED_ANALYSIS_CELLS,
+  
+  nrow(corine_composition_P2) ==
+    EXPECTED_ANALYSIS_CELLS,
+  
+  length(all_species) ==
+    EXPECTED_SPECIES,
+  
+  length(all_corine_classes) ==
+    EXPECTED_CORINE_CLASSES
+)
+
+message("==============================================")
+message("ZENODO BIRD AND CORINE DATA COMPLETED")
+message("==============================================")
 
 message(
-  "P1 CORINE cells: ",
-  nrow(corine_composition_P1)
+  "Grid cells: ",
+  EXPECTED_ANALYSIS_CELLS
 )
 
 message(
-  "P2 CORINE cells: ",
-  nrow(corine_composition_P2)
+  "Bird species: ",
+  length(all_species)
 )
 
 message(
@@ -767,4 +1055,6 @@ message(
   length(all_corine_classes)
 )
 
-message("CORINE composition datasets saved successfully.")
+message("Bird P1 and P2 matrices saved.")
+message("CORINE P1 and P2 compositions saved.")
+message("Original project outputs unchanged.")

@@ -1,0 +1,3 @@
+dataset,n_axes,variance_explained
+CORINE,3,0.7365292693236144
+Landsat,3,0.7143967002884588
