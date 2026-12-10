@@ -136,6 +136,10 @@ predictor_colours <- c(
   "Unique geographic distance" = colour_distance,
   "Unique CORINE" = colour_corine,
   "Unique multispectral" = colour_spectral,
+  "Shared CORINE + multispectral" = "#756BB1",
+  "Shared CORINE + geographic distance" = "#9E9AC8",
+  "Shared multispectral + geographic distance" = "#74C476",
+  "Shared by all three" = "#636363",
   "Shared" = colour_shared,
   "Unexplained" = colour_unexplained
 )
@@ -391,23 +395,110 @@ neighbour_varpart <- read_first_existing_rds(
 
 # Pairwise: selected FINAL GDM, not the older 3-axis GDM.
 
-final_gdm_varpart_path <- file.path(
+# Calculate a detailed three-way GDM deviance partition from the
+# seven EXISTING final models. The models are NOT refitted here.
+# Retain the original five-component table produced by 04E.
+final_gdm_summary_path <- file.path(
   dir_tables,
   "gdm_final",
-  "final_gdm_varpart_P2.csv"
+  "final_gdm_model_summary_P2.csv"
 )
 
-if (!file.exists(final_gdm_varpart_path)) {
+if (!file.exists(final_gdm_summary_path)) {
   stop(
-    "Missing FINAL 8-PC GDM partitioning:\n",
-    final_gdm_varpart_path,
+    "Missing FINAL 8-PC GDM model summary:\n",
+    final_gdm_summary_path,
     "\nRun 04E_gdm_final_model.R first."
   )
 }
 
-pairwise_varpart <- readr::read_csv(
-  final_gdm_varpart_path,
+gdm_summary <- readr::read_csv(
+  final_gdm_summary_path,
   show_col_types = FALSE
+)
+
+required_gdm_models <- c(
+  "distance", "corine", "spectral",
+  "distance_corine", "distance_spectral",
+  "corine_spectral", "full"
+)
+
+if (
+  !all(c("model", "deviance_explained_fraction") %in% names(gdm_summary)) ||
+  !setequal(gdm_summary$model, required_gdm_models) ||
+  anyDuplicated(gdm_summary$model) > 0L
+) {
+  stop("Invalid final GDM model summary: expected the seven model combinations.")
+}
+
+d <- stats::setNames(
+  as.numeric(gdm_summary$deviance_explained_fraction),
+  gdm_summary$model
+)
+
+if (any(!is.finite(d)) || any(d < 0 | d > 1)) {
+  stop("Invalid GDM deviance-explained fractions.")
+}
+
+# Three unique fractions.
+u_corine   <- d["full"] - d["distance_spectral"]
+u_spectral <- d["full"] - d["distance_corine"]
+u_distance <- d["full"] - d["corine_spectral"]
+
+# Commonality shared across all three sets of predictors.
+shared_three <- (
+  d["corine"] + d["spectral"] + d["distance"] -
+    d["corine_spectral"] - d["distance_corine"] -
+    d["distance_spectral"] + d["full"]
+)
+
+# Pairwise-only shared fractions (exclude the triple overlap).
+shared_corine_spectral <- (
+  d["corine"] + d["spectral"] -
+    d["corine_spectral"] - shared_three
+)
+shared_corine_distance <- (
+  d["corine"] + d["distance"] -
+    d["distance_corine"] - shared_three
+)
+shared_spectral_distance <- (
+  d["spectral"] + d["distance"] -
+    d["distance_spectral"] - shared_three
+)
+
+pairwise_varpart <- tibble::tibble(
+  component = c(
+    "Unique geographic distance",
+    "Unique CORINE",
+    "Unique multispectral",
+    "Shared CORINE + multispectral",
+    "Shared CORINE + geographic distance",
+    "Shared multispectral + geographic distance",
+    "Shared by all three",
+    "Unexplained"
+  ),
+  fraction = unname(c(
+    u_distance, u_corine, u_spectral,
+    shared_corine_spectral,
+    shared_corine_distance,
+    shared_spectral_distance,
+    shared_three,
+    1 - d["full"]
+  ))
+)
+
+# Verify that the seven explained fractions recover the full GDM.
+if (
+  abs(sum(pairwise_varpart$fraction) - 1) > 1e-8 ||
+  abs(sum(head(pairwise_varpart$fraction, -1)) - d["full"]) > 1e-8
+) {
+  stop("Detailed GDM partition does not reproduce the full model deviance.")
+}
+
+# A new result file; do not overwrite the original aggregate partition.
+readr::write_csv(
+  dplyr::mutate(pairwise_varpart, percent = 100 * fraction),
+  file.path(dir_tables, "gdm_final", "final_gdm_varpart_detailed_P2.csv")
 )
 
 # Temporal: adjusted R2 from linear models.
@@ -517,7 +608,10 @@ pairwise_varpart <- prepare_varpart(
     "Unique geographic distance",
     "Unique CORINE",
     "Unique multispectral",
-    "Shared",
+    "Shared CORINE + multispectral",
+    "Shared CORINE + geographic distance",
+    "Shared multispectral + geographic distance",
+    "Shared by all three",
     "Unexplained"
   )
 )
@@ -675,6 +769,10 @@ make_varpart_plot <- function(
     "Unique geographic distance",
     "Unique CORINE",
     "Unique multispectral",
+    "Shared CORINE + multispectral",
+    "Shared CORINE + geographic distance",
+    "Shared multispectral + geographic distance",
+    "Shared by all three",
     "Shared",
     "Unexplained"
   )
@@ -977,8 +1075,8 @@ save_analysis_plot(
   p_pairwise_varpart,
   dir_pairwise,
   "variance_partitioning_pairwise_FINAL_8PC_GDM",
-  width = 7.2,
-  height = 6.3
+  width = 9.4,
+  height = 8.2
 )
 
 
