@@ -205,36 +205,16 @@ The `valid_fraction` variable measures valid Landsat pixel coverage and is used 
 
 ## Repository structure
 
+
+## Repository structure
+
 ```text
 SVH_beta_diversity/
 |
-|-- scripts/                 # R scripts for data processing, analyses and figures
-|   |-- 00_setup.R
-|   |-- 01_check_inputs.R
-|   |-- 02_prepare_processed_data.R
-|   |-- 02_prepare_spectral_data.R
-|   |-- 03_spatial_neighbour_analysis.R
-|   |-- 04_spatial_pairwise_analysis.R
-|   |-- 04B_gdm_robustness.R
-|   |-- 04C_gdm_spatial_validation.R
-|   |-- 04D_gdm_final_robustness.R
-|   |-- 04E_gdm_final_model.R
-|   |-- 05_temporal_turnover_analysis.R
-|   |-- 06_temporal_spatial_residual_diagnostics.R
-|   |-- 06B_temporal_spatial_filtering.R
-|   |-- 06C_temporal_spatial_error_model.R
-|   |-- 07A_make_analysis_figures_zenodo.R
-|   |-- 07B_make_analysis_maps_zenodo.R
-|   |-- 07C_make_final_multipanel_zenodo.R
-|   |-- 07D_make_gdm_sem_figures_zenodo.R
-|   |-- 07E_make_supplementary_figures_zenodo.R
-|   `-- run_all_zenodo.R
+|-- scripts/                 # R scripts for data processing and statistical analyses
+|   `-- run_all_zenodo.R     # Main script to run the analyses
 |
-|-- gee/                     # Google Earth Engine workflow
-|   |-- 00_prepare_grid_for_GEE.R
-|   |-- 04A_Landsat_composites.js
-|   |-- 04B_Spectral_clustering.js
-|   |-- 04C_Grid_spectral_composition.js
+|-- gee/                     # Google Earth Engine processing scripts and documentation
 |   `-- README.md
 |
 |-- data/
@@ -242,15 +222,14 @@ SVH_beta_diversity/
 |
 |-- figures_zenodo/          # Analysis and publication figures
 |-- tables_zenodo/           # Statistical results and summary tables
-|-- output/                  # Saved objects from the previous workflow
+|-- output_zenodo/           # Saved model results and analysis objects
 |
 |-- SVH_beta_diversity.Rproj
 |-- .gitignore
 `-- README.md
 ```
 
-The `raw_data/`, `processed_data_zenodo/` and `output_zenodo/` directories are used locally by the R workflow but are not included in the repository. Required input datasets must be downloaded separately (see below).
-
+**The original bird atlas, atlas grid, and CORINE datasets must be downloaded separately.**
 
 ## Requirements
 
