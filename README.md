@@ -1,18 +1,18 @@
 
 # Spectral Variation Hypothesis and bird beta diversity in Czechia
 
-This repository contains the R and Google Earth Engine code used to investigate the relationship between Landsat-derived multispectral composition, land-cover composition, and bird beta diversity across space and time in Czechia.
+This repository contains the R and Google Earth Engine code used to study the relationship between Landsat-derived multispectral composition, land-cover composition, and bird beta diversity across space and time in Czechia.
 
-The analyses use updated Czech breeding bird atlas data available from [Zenodo](https://zenodo.org/records/22958308).
+The analyses use the Czech breeding bird atlas data available from [Zenodo](https://zenodo.org/records/22958308).
 
 The repository includes:
 
-- R scripts for data preparation, statistical analyses, spatial diagnostics, model validation, and figure generation.
+- R scripts for data preparation, statistical analyses, spatial diagnostics, model validation.
 - Google Earth Engine scripts for Landsat image processing, multispectral classification, and extraction of grid-cell composition.
-- Tables and figures produced by the updated analyses.
-- Instructions for obtaining the original datasets and reproducing the workflow.
+- Tables and figures produced by the analyses.
+- Instructions for reproducing the workflow.
 
-Original bird atlas data, CORINE rasters, and Landsat imagery are not included in the repository.
+**Original bird atlas data, CORINE rasters, and Landsat imagery are not included in the repository.**
 
 ## Author
 
@@ -42,7 +42,7 @@ The study uses two breeding bird atlas periods:
 - **P1:** 1985–1989
 - **P2:** 2014–2017
 
-Bird community dissimilarity was calculated using binary Jaccard dissimilarity based on species presence–absence data.
+Bird community dissimilarity was calculated using Jaccard dissimilarity based on species presence–absence data.
 
 Environmental composition was represented by:
 
@@ -55,13 +55,13 @@ The analyses combined linear models, variance partitioning, generalised dissimil
 
 ### Analytical grid
 
-The updated Zenodo atlas provides 678 grid cells in the `grid2` layer of `grids.gpkg`.
+The Zenodo atlas provides 678 grid cells in the `grid2` layer of `grids.gpkg`.
 
 We retained cells with at least 80% of their area within Czechia, resulting in **557 grid cells** used in the main analyses.
 
 The grid has a nominal spatial grain of approximately 10 km. The actual geographic dimensions of the atlas cells are determined by the original atlas grid.
 
-The spatial pairwise analysis includes all **154,846 unique pairs** of the 557 retained cells.
+The spatial pairwise analysis includes all **154,846 unique pairs** of the 557 cells.
 
 The temporal analysis compares the same 557 grid cells between P1 and P2.
 
@@ -69,11 +69,11 @@ The temporal analysis compares the same 557 grid cells between P1 and P2.
 
 ### 1. Czech breeding bird atlas
 
-We used the updated Czech breeding bird atlas dataset available at:
+We used the Czech breeding bird atlas dataset available at:
 
 https://zenodo.org/records/22958308
 
-The following files are required:
+You will need these files:
 
 - `records_1985_1989.csv`
 - `records_2014_2017.csv`
@@ -86,7 +86,7 @@ Place these files in:
 raw_data/bird_atlas/
 ```
 
-The bird records are filtered using the following criteria:
+The bird records are filtered using:
 
 - Atlas grid identifier `gridID == 2`.
 - Species-level taxonomic records.
@@ -100,7 +100,7 @@ The processed matrices contain 557 grid cells and 228 species columns.
 
 ### 2. Atlas grid
 
-The atlas grid is provided with the updated Zenodo dataset:
+The atlas grid is provided with the Zenodo dataset:
 
 https://zenodo.org/records/22958308
 
@@ -120,7 +120,7 @@ The analyses use the GeoPackage layer:
 grid2
 ```
 
-The original grid contains 678 cells. The analytical grid contains 557 cells after retaining those with `croppedAreaProportion >= 0.80`.
+The original grid contains 678 cells. The analytical grid contains 557 cells after keeping  those with `croppedAreaProportion >= 0.80`.
 
 Grid-cell identifiers are derived from `verbatimSiteID`.
 
@@ -160,7 +160,7 @@ The workflow included:
 
 1. Selecting Landsat surface-reflectance scenes for each period.
 2. Masking clouds, cloud shadows, snow, and other low-quality observations.
-3. Preparing summer composites using June–August observations.
+3. Preparing summer composites (June–August).
 4. Calculating spectral indices.
 5. Training a shared unsupervised K-means classification.
 6. Assigning valid pixels to 30 multispectral classes.
@@ -170,7 +170,7 @@ The classification used six comparable reflectance bands and three spectral indi
 
 Training samples from both periods were combined to define the same 30 spectral classes in P1 and P2.
 
-The two periods use different Landsat sensors. No explicit cross-sensor harmonisation was applied, and this should be considered when interpreting temporal spectral changes.
+The two periods use different Landsat sensors. No explicit cross-sensor harmonisation was applied.
 
 ### 5. Landsat multispectral composition CSV
 
@@ -206,11 +206,9 @@ The main analyses retain all 557 grid cells with valid multispectral composition
 
 The temporal coverage sensitivity analysis retains **549 grid cells** with at least 80% valid Landsat coverage in both periods.
 
-**Availability note:** The composition CSV is required to reproduce the R analyses without rerunning Google Earth Engine. Users should obtain the exact Zenodo-workflow CSV from the associated data distribution, if supplied, or recreate it using the scripts in `gee/`. The repository does not automatically include this CSV unless it is explicitly added as a downloadable data file.
 
 ## Repository structure
 
-The updated analysis uses separate directories to avoid overwriting the outputs of the original project.
 
 ```text
 SVH_beta_diversity/
@@ -254,8 +252,6 @@ SVH_beta_diversity/
 `-- README.md
 ```
 
-The original repository may also contain scripts and output directories from the earlier workflow. These are not used by `run_all_zenodo.R`.
-
 ## Requirements
 
 The analyses were developed in R and RStudio.
@@ -277,199 +273,38 @@ The main R packages include:
 - `units`
 - `spdep`
 
-Additional packages may be required by the spatial diagnostics, model validation, and figure scripts.
+Additional packages may be required.
 
 The project setup checks the packages declared in `scripts/00_setup.R`.
 
 Google Earth Engine access is required only to recreate the Landsat composites, classification, and multispectral composition CSV.
 
+
 ## Running the analyses
 
-All R scripts should be executed from the root of the RStudio project.
+Open the RStudio project `SVH_beta_diversity.Rproj`.
 
-Open:
+To reproduce the analyses:
 
-```text
-SVH_beta_diversity.Rproj
-```
-
-### Option 1. Recreate figures from existing results
-
-The figure-only workflow uses previously generated model results stored in the Zenodo-specific output directories.
-
-In `scripts/run_all_zenodo.R`, select:
-
-```r
-RUN_MODE <- "figures"
-```
-
-Then run:
-
-```r
-source("scripts/run_all_zenodo.R")
-```
-
-This mode recreates the publication figures without refitting the statistical models.
-
-It requires the processed data, model results, and supporting tables generated by the main analyses.
-
-Because these intermediate results are normally excluded from GitHub, a fresh clone will need to generate or obtain them first.
-
-### Option 2. Reproduce the statistical analyses
-
-To reproduce the analyses from the original bird atlas data, CORINE rasters, and Landsat composition CSV:
-
-1. Download the original input datasets.
-2. Place the files in the directories specified above.
-3. Open the RStudio project.
+1. Download the required bird atlas and CORINE datasets (see **Input data** above).
+2. Place the input files in the directories specified in `scripts/00_setup.R`.
+3. Copy `data/gee_exports/RS04C_multispectral_composition_grid_zenodo.csv` to `raw_data/LANDSAT/`.
 4. Install the required R packages.
-5. Select the full workflow mode.
+5. In `scripts/run_all_zenodo.R`, set:
 
-In `scripts/run_all_zenodo.R`, change:
+   ```r
+   RUN_MODE <- "full"
+   ```
 
-```r
-RUN_MODE <- "full"
-```
+6. Run from the project root:
 
-Then run:
+   ```r
+   source("scripts/run_all_zenodo.R")
+   ```
 
-```r
-source("scripts/run_all_zenodo.R")
-```
+This workflow prepares the data, runs the statistical analyses, and generates the results and figures.
 
-The full R workflow includes:
-
-1. Input data checks.
-2. Preparation of the analytical grid, bird communities, and CORINE composition.
-3. Preparation of Landsat multispectral composition.
-4. Neighbour-cell spatial analysis.
-5. Pairwise spatial analysis.
-6. GDM robustness assessment and final GDM.
-7. Temporal beta diversity analysis.
-8. Spatial autocorrelation diagnostics.
-9. Temporal spatial error models.
-10. Main-text and supplementary figure generation.
-
-The workflow writes its results to the Zenodo-specific directories.
-
-**Important:** Full mode overwrites existing generated Zenodo outputs. Back up these files before rerunning the analyses if you need to preserve previous results.
-
-The workflow also assumes that the Google Earth Engine-derived multispectral composition CSV has already been produced or obtained.
-
-### Option 3. Reproduce the Google Earth Engine workflow
-
-To reproduce Landsat processing from satellite imagery, use the scripts in the `gee/` directory.
-
-Run them in the following order:
-
-1. `00_prepare_grid_for_GEE.R` — prepare the atlas grid for Earth Engine.
-2. `04A_Landsat_composites.js` — generate P1 and P2 Landsat composites.
-3. `04B_Spectral_clustering.js` — train and apply the shared 30-class K-means classification.
-4. `04C_Grid_spectral_composition.js` — export multispectral class proportions for atlas grid cells.
-
-Earth Engine asset paths, export destinations, and project permissions must be configured for the user's account.
-
-After downloading the composition CSV, place it at the path expected by `scripts/00_setup.R`.
-
-The R analyses can then be reproduced using the full workflow.
-
-## Statistical analyses
-
-### Neighbour-cell spatial analysis
-
-The neighbour-cell analysis uses the P2 bird atlas and environmental composition data.
-
-Neighbours are defined using queen contiguity, including grid cells sharing an edge or a vertex.
-
-For each focal cell, we calculated:
-
-- Mean Jaccard dissimilarity to neighbouring bird communities.
-- Mean CORINE Bray–Curtis dissimilarity.
-- Mean Landsat multispectral composition dissimilarity.
-
-Linear models were used to relate local bird turnover to the two environmental predictors, separately and together.
-
-Variance partitioning based on adjusted R² was used to estimate their unique and shared contributions.
-
-The full model explained **11.24%** of variation in neighbour-cell bird turnover.
-
-### Pairwise spatial analysis
-
-The pairwise analysis includes all 154,846 unique pairs of the 557 grid cells.
-
-Bird community dissimilarity was examined in relation to environmental composition and geographic distance using generalised dissimilarity modelling (GDM).
-
-CORINE and Landsat class proportions were square-root transformed, followed by separate principal component analyses.
-
-The final GDM included:
-
-- Geographic distance.
-- Eight CORINE principal components.
-- Eight Landsat principal components.
-
-The eight retained components represented 91.3% of the variation in CORINE composition and 91.8% of the variation in Landsat composition.
-
-The final model explained **30.3%** of the deviance in pairwise bird community dissimilarity.
-
-Spatially blocked cross-validation and robustness checks were used to assess predictive performance and the number of retained principal components.
-
-### Temporal beta diversity analysis
-
-Temporal bird community turnover was calculated within the same grid cells between P1 and P2.
-
-Environmental changes were measured using:
-
-- CORINE composition change between 1990 and 2018.
-- Landsat multispectral composition change between P1 and P2.
-
-Linear models and adjusted R² variance partitioning were used to examine their relationships with bird turnover.
-
-The full linear model explained **1.44%** of variation in temporal bird turnover.
-
-Because the model residuals showed spatial autocorrelation, additional spatial error models were fitted.
-
-The spatial error models assessed whether multispectral change provided additional information beyond CORINE change after accounting for spatial dependence.
-
-The analyses were repeated for the 549 grid cells with at least 80% valid Landsat coverage in both periods.
-
-An additional spatial eigenvector filtering analysis was carried out as a sensitivity check.
-
-## Model validation and sensitivity analyses
-
-The repository includes scripts for:
-
-- GDM robustness assessment.
-- Spatially blocked GDM validation.
-- Comparison of retained PCA dimensions.
-- Landsat coverage sensitivity analysis.
-- Temporal residual Moran's I diagnostics.
-- Temporal spatial eigenvector filtering.
-- Spatial error modelling.
-
-The additional GDM and MEM checks are retained to document model development and robustness.
-
-Not all exploratory checks are required for every execution of the final statistical workflow.
-
-The main results reported in the manuscript are based on the final models described above.
-
-## Outputs
-
-The updated workflow writes results to:
-
-- `processed_data_zenodo/` — processed grids, bird matrices, and environmental composition.
-- `output_zenodo/` — model objects and intermediate results.
-- `tables_zenodo/` — summary tables, model comparisons, variance partitioning, and diagnostics.
-- `figures_zenodo/` — maps, scatterplots, multipanel figures, and supplementary figures.
-
-The main publication figures summarise:
-
-- Neighbour-cell spatial beta diversity.
-- Pairwise spatial dissimilarity and GDM results.
-- Temporal turnover and environmental change.
-
-Supplementary figures include GDM I-spline relationships and temporal SEM diagnostics.
-
-Generated raster and model objects are generally excluded from version control, while selected figures and tables are included in the repository.
+The multispectral composition CSV is provided in the repository, so running Google Earth Engine is not required to reproduce the R analyses. The scripts in `gee/` document the original Landsat processing workflow.
 
 ## Reproducibility and limitations
 
