@@ -1,18 +1,20 @@
 
-# Google Earth Engine workflow
 
-This folder contains the Google Earth Engine (GEE) and R scripts used to prepare Landsat-derived multispectral composition data for the Czech breeding bird beta diversity study.
+## Overview
 
-The updated workflow uses the Czech breeding bird atlas available from [Zenodo](https://zenodo.org/records/22958308).
+This directory contains the Google Earth Engine scripts used to generate the Landsat multispectral composition data for the study.
 
-Two periods are analysed:
+The final multispectral composition CSV is already available in the repository:
 
-- **P1:** 1985–1989 (Landsat 5 TM)
-- **P2:** 2014–2017 (Landsat 8 OLI)
+[RS04C_multispectral_composition_grid_zenodo.csv](../data/gee_exports/RS04C_multispectral_composition_grid_zenodo.csv)
 
-Landsat Collection 2 Level-2 surface-reflectance imagery was used to generate summer composites and classify pixels into **30 shared multispectral classes**.
+**If you want to reproduce the statistical analyses, you do not need to rerun Google Earth Engine.** 
 
-The resulting class proportions are used as environmental predictors in the spatial and temporal bird beta diversity analyses.
+The instructions for running the R analyses and obtaining the other input datasets are in the [main README](../README.md).
+
+The scripts below document the full satellite processing workflow, from Landsat imagery to grid-level spectral class proportions.
+
+The two study periods were processed using Landsat 5 TM and Landsat 8 OLI, respectively. A common 30-class spectral classification was applied to both periods, but no explicit cross-sensor harmonisation was done. 
 
 ## 1. Required input data
 
@@ -48,13 +50,11 @@ source("gee/00_prepare_grid_for_GEE.R")
 
 This script prepares the grid for upload to Earth Engine.
 
-The intended output is a shapefile in:
+The output is a shapefile in:
 
 `gee/grid_upload/`
 
 The shapefile and associated files are generated locally and are not included in the repository.
-
-**Important:** The grid preparation script must use the updated Zenodo GeoPackage, the `grid2` layer and the 678-cell grid. Any references to the previous atlas grid or `scalingID == 1` belong to the older workflow and must be replaced before running the updated pipeline.
 
 ### Upload the grid to Google Earth Engine
 
@@ -127,14 +127,6 @@ The script:
 5. Trains **one K-means classifier with 30 classes**.
 6. Applies the same classifier to both periods.
 
-The final training sample contained:
-
-| Period | Training samples |
-|---|---:|
-| P1 | 19,911 |
-| P2 | 19,769 |
-| **Total** | **39,680** |
-
 The classification outputs correspond to:
 
 - `RS04B_classes_P1`
@@ -194,7 +186,7 @@ As a sensitivity analysis, we also retained only cells with at least **80% valid
 
 This produced a subset of **549 grid cells**.
 
-The coverage threshold is applied in the R analyses, rather than changing the 30-class classification.
+The coverage threshold is applied in the R.
 
 ## 6. Google Earth Engine project configuration
 
@@ -207,8 +199,6 @@ var geeProject = 'YOUR_GEE_PROJECT_ID';
 var assetRoot = 'projects/' + geeProject + '/assets/';
 ```
 
-This is an illustrative configuration. The actual variables and asset paths must match those used in the scripts.
-
 Users reproducing the workflow in another Earth Engine account must ensure that:
 
 - The uploaded Zenodo atlas grid is accessible.
@@ -218,47 +208,4 @@ Users reproducing the workflow in another Earth Engine account must ensure that:
 
 Generated Earth Engine assets are not included in the GitHub repository.
 
-## 7. Use the multispectral composition in R
 
-Users who already have the exact multispectral composition CSV **do not need to rerun Google Earth Engine**.
-
-They must still obtain the Czech breeding bird atlas, atlas grid and CORINE datasets, as explained in the [main README](../README.md).
-
-After placing the required input files in the expected directories, open:
-
-`SVH_beta_diversity.Rproj`
-
-To reproduce the R analyses, set the following option in `scripts/run_all_zenodo.R`:
-
-```r
-RUN_MODE <- "full"
-```
-
-Then run:
-
-```r
-source("scripts/run_all_zenodo.R")
-```
-
-To regenerate figures from existing processed data and model results, use:
-
-```r
-RUN_MODE <- "figures"
-```
-
-The figure-only mode requires the saved Zenodo analysis outputs; it cannot be run directly from a fresh clone containing only scripts and final figures.
-
-**Important:** Full mode overwrites generated files in the Zenodo-specific output directories. Back up existing results before rerunning the analyses.
-
-## 8. Reproducibility and limitations
-
-- The original Landsat imagery is accessed through the Google Earth Engine Data Catalog.
-- The Zenodo atlas grid must be downloaded and uploaded to Earth Engine when reproducing the full satellite workflow.
-- The composite, classification and extraction steps are documented in the JavaScript scripts.
-- The same nine spectral variables, standardization parameters and 30-class classifier were used for both periods.
-- The source sensors differ: **Landsat 5 TM for P1 and Landsat 8 OLI for P2**.
-- **No explicit cross-sensor harmonisation was applied**, so temporal multispectral differences may reflect both environmental change and sensor differences.
-- The final composition CSV should be preserved with the analysis inputs to allow the exact R results to be reproduced without repeating the satellite processing.
-- Earth Engine assets, export permissions and collection availability may affect independent reproduction.
-
-The main purpose of this workflow is to provide a consistent set of Landsat-derived multispectral class proportions for examining spatial and temporal bird beta diversity.
