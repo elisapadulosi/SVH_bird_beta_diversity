@@ -202,10 +202,13 @@ The `valid_fraction` variable measures valid Landsat pixel coverage and is used 
 
 ## Repository structure
 
+
+## Repository structure
+
 ```text
 SVH_beta_diversity/
 |
-|-- scripts/
+|-- scripts/                 # R scripts for data processing, analyses and figures
 |   |-- 00_setup.R
 |   |-- 01_check_inputs.R
 |   |-- 02_prepare_processed_data.R
@@ -227,22 +230,27 @@ SVH_beta_diversity/
 |   |-- 07E_make_supplementary_figures_zenodo.R
 |   `-- run_all_zenodo.R
 |
-|-- gee/
+|-- gee/                     # Google Earth Engine workflow
 |   |-- 00_prepare_grid_for_GEE.R
 |   |-- 04A_Landsat_composites.js
 |   |-- 04B_Spectral_clustering.js
-|   `-- 04C_Grid_spectral_composition.js
+|   |-- 04C_Grid_spectral_composition.js
+|   `-- README.md
 |
-|-- raw_data/                  # Downloaded inputs; not tracked
-|-- processed_data_zenodo/    # Generated processed datasets
-|-- output_zenodo/            # Generated model objects
-|-- tables_zenodo/            # Analysis tables
-|-- figures_zenodo/           # Analysis and publication figures
+|-- data/
+|   `-- gee_exports/         # Landsat composition and normalisation CSVs
+|
+|-- figures_zenodo/          # Analysis and publication figures
+|-- tables_zenodo/           # Statistical results and summary tables
+|-- output/                  # Saved objects from the previous workflow
 |
 |-- SVH_beta_diversity.Rproj
 |-- .gitignore
 `-- README.md
 ```
+
+The `raw_data/`, `processed_data_zenodo/` and `output_zenodo/` directories are used locally by the R workflow but are not included in the repository. Required input datasets must be downloaded separately (see below).
+
 
 ## Requirements
 
