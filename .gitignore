@@ -66,7 +66,6 @@ Thumbs.db
 # =============================================================================
 
 /processed_data_zenodo/
-/output_zenodo/
 
 # Additional local input data
 /data/bird_atlas/
