@@ -3,11 +3,9 @@
 
 This repository contains the R and Google Earth Engine code used to study the relationship between Landsat-derived multispectral composition, land-cover composition, and bird beta diversity across space and time in Czechia.
 
-The analyses use the Czech breeding bird atlas data available from [Zenodo](https://zenodo.org/records/22958308).
-
 The repository includes:
 
-- R scripts for data preparation, statistical analyses, spatial diagnostics, model validation.
+- R scripts for preparing the data, statistical analyses, and model validation.
 - Google Earth Engine scripts for Landsat image processing, multispectral classification, and extraction of grid-cell composition.
 - Tables and figures produced by the analyses.
 - Instructions for reproducing the workflow.
@@ -57,7 +55,7 @@ The analyses combined linear models, variance partitioning, generalised dissimil
 
 The Zenodo atlas provides 678 grid cells in the `grid2` layer of `grids.gpkg`.
 
-We retained cells with at least 80% of their area within Czechia, resulting in **557 grid cells** used in the main analyses.
+We retained cells with at least 80% of their area within Czechia, resulting in **557 grid cells** used in the analyses.
 
 The grid has a nominal spatial grain of approximately 10 km. The actual geographic dimensions of the atlas cells are determined by the original atlas grid.
 
@@ -202,13 +200,7 @@ The 30 spectral class proportions represent the relative composition among valid
 
 The `valid_fraction` variable measures valid Landsat pixel coverage and is used in the coverage sensitivity analysis.
 
-The main analyses retain all 557 grid cells with valid multispectral composition.
-
-The temporal coverage sensitivity analysis retains **549 grid cells** with at least 80% valid Landsat coverage in both periods.
-
-
 ## Repository structure
-
 
 ```text
 SVH_beta_diversity/
@@ -254,7 +246,7 @@ SVH_beta_diversity/
 
 ## Requirements
 
-The analyses were developed in R and RStudio.
+The analyses were done in R and RStudio.
 
 The main R packages include:
 
@@ -276,9 +268,6 @@ The main R packages include:
 Additional packages may be required.
 
 The project setup checks the packages declared in `scripts/00_setup.R`.
-
-Google Earth Engine access is required only to recreate the Landsat composites, classification, and multispectral composition CSV.
-
 
 ## Running the analyses
 
@@ -304,15 +293,10 @@ To reproduce the analyses:
 
 This workflow prepares the data, runs the statistical analyses, and generates the results and figures.
 
-The multispectral composition CSV is provided in the repository, so running Google Earth Engine is not required to reproduce the R analyses. The scripts in `gee/` document the original Landsat processing workflow.
+**The multispectral composition CSV is provided in the repository, so running Google Earth Engine is not required to reproduce the R analyses. The scripts in `gee/` document the original Landsat processing workflow.**
 
 ## Reproducibility and limitations
-
-The repository documents the analytical workflow from raw bird atlas data and environmental composition to statistical models and figures.
-
 The original bird atlas and CORINE datasets must be obtained from their providers.
-
-The Landsat composition CSV can be recreated using the Google Earth Engine workflow. If an exact copy of the CSV is distributed separately, it can be used to reproduce the R analyses without reprocessing satellite imagery.
 
 Reproduction of the satellite workflow may require updating Earth Engine asset identifiers and export settings.
 
