@@ -1,3 +1,0 @@
-period,n_cells,n_valid_cells,mean_valid_fraction,median_valid_fraction,n_below_50_percent,n_below_80_percent
-P1,557,557,0.9956840648764526,1,0,0
-P2,557,557,0.9887008654307914,1,0,8
