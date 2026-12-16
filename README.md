@@ -1,14 +1,14 @@
 
 # Spectral Variation Hypothesis and bird beta diversity in Czechia
 
-This repository contains the R and Google Earth Engine code used to study the relationship between Landsat-derived multispectral composition, land-cover composition, and bird beta diversity across space and time in Czechia.
+This repository contains the R and Google Earth Engine code used to study the relationship between Landsat-derived multispectral composition, CORINE land-cover composition, and bird beta diversity across space and time in Czechia.
 
 The repository includes:
 
 - R scripts for preparing the data, statistical analyses, and model validation.
-- Google Earth Engine scripts for Landsat image processing, multispectral classification, and extraction of grid-cell composition.
+- GEE scripts for Landsat image processing, multispectral classification, and extraction of grid-cell composition.
 - Tables and figures produced by the analyses.
-- Instructions for reproducing the workflow.
+- Instructions for reproducing the analysis.
 
 **Original bird atlas data, CORINE rasters, and Landsat imagery are not included in the repository.**
 
@@ -56,12 +56,6 @@ The analyses combined linear models, variance partitioning, generalised dissimil
 The Zenodo atlas provides 678 grid cells in the `grid2` layer of `grids.gpkg`.
 
 We retained cells with at least 80% of their area within Czechia, resulting in **557 grid cells** used in the analyses.
-
-The grid has a nominal spatial grain of approximately 10 km. The actual geographic dimensions of the atlas cells are determined by the original atlas grid.
-
-The spatial pairwise analysis includes all **154,846 unique pairs** of the 557 cells.
-
-The temporal analysis compares the same 557 grid cells between P1 and P2.
 
 ## Data sources
 
@@ -120,8 +114,6 @@ grid2
 
 The original grid contains 678 cells. The analytical grid contains 557 cells after keeping  those with `croppedAreaProportion >= 0.80`.
 
-Grid-cell identifiers are derived from `verbatimSiteID`.
-
 The processed grid is transformed to EPSG:3035 for spatial analyses.
 
 ### 3. CORINE Land Cover
@@ -141,9 +133,7 @@ raw_data/CORINE/CLC1990/U2000_CLC1990_V2020_20u1.tif
 raw_data/CORINE/CLC2018/U2018_CLC2018_V2020_20u1.tif
 ```
 
-For each atlas grid cell, CORINE class proportions were calculated using fractional raster-cell coverage.
-
-The class proportions were aligned between periods before calculating dissimilarity.
+For each atlas grid cell, we calculated the proportion of each CORINE land-cover class, accounting for raster pixels that were only partly inside the grid cell. The class proportions were aligned between periods before calculating dissimilarity.
 
 ### 4. Landsat surface reflectance
 
@@ -199,12 +189,6 @@ The CSV contains:
 The 30 spectral class proportions represent the relative composition among valid classified pixels within each grid cell.
 
 The `valid_fraction` variable measures valid Landsat pixel coverage and is used in the coverage sensitivity analysis.
-
-## Repository structure
-
-
-## Repository structure
-
 
 ## Repository structure
 
@@ -348,5 +332,3 @@ Original materials created specifically for this repository by Elisa Padulosi ar
 The repository licence does not replace the licences or reuse conditions of the original data providers.
 
 Users must follow the applicable conditions for the Czech bird atlas, CORINE Land Cover, and Landsat data.
-
-Before public release, the repository licence should be confirmed and documented in a `LICENSE` file.
