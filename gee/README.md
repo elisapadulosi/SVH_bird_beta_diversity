@@ -134,10 +134,6 @@ The classification outputs correspond to:
 
 The workflow also exports the standardization parameters.
 
-**Using a shared classifier means that the same class definitions are applied in both periods.** However, it does not eliminate differences between the spectral responses of Landsat 5 TM and Landsat 8 OLI.
-
-Wait until the classified images have been exported before proceeding.
-
 ## 5. Calculate grid-cell spectral composition (04C)
 
 Run:
@@ -154,7 +150,7 @@ For each grid cell and period, it:
 - Records the number of potential pixels and the valid pixel fraction.
 - Produces a composition table for the two atlas periods.
 
-The class proportions describe **composition among valid classified pixels**. They are distinct from `valid_fraction`, which measures how much of a grid cell has valid Landsat data.
+The class proportions describe **composition among valid classified pixels**. 
 
 The required output for the updated R workflow is:
 
@@ -186,7 +182,7 @@ As a sensitivity analysis, we also retained only cells with at least **80% valid
 
 This produced a subset of **549 grid cells**.
 
-The coverage threshold is applied in the R.
+The coverage threshold is applied in R.
 
 ## 6. Google Earth Engine project configuration
 
@@ -198,13 +194,6 @@ For example, an asset root may be configured as:
 var geeProject = 'YOUR_GEE_PROJECT_ID';
 var assetRoot = 'projects/' + geeProject + '/assets/';
 ```
-
-Users reproducing the workflow in another Earth Engine account must ensure that:
-
-- The uploaded Zenodo atlas grid is accessible.
-- The P1 and P2 composite assets are saved to the expected locations.
-- The classified images are saved to the locations used by 04C.
-- The composition CSV is exported successfully.
 
 Generated Earth Engine assets are not included in the GitHub repository.
 
