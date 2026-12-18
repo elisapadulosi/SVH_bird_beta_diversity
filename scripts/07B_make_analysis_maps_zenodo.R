@@ -1,19 +1,6 @@
 
 # =============================================================================
 # 07B_make_analysis_maps_zenodo.R
-#
-# CZECH BREEDING BIRD BETA DIVERSITY
-# FINAL ANALYSIS MAPS - ZENODO UPDATE
-#
-# Based on the original:
-# 07_make_analysis_maps.R
-#
-# ZENODO GRID:
-# - grids.gpkg, layer grid2
-# - 678 original cells
-# - 557 retained analytical cells
-# - 121 excluded cells
-#
 # MAPS:
 #
 # SPATIAL NEIGHBOUR ANALYSIS, P2 (2014-2017)
@@ -25,21 +12,8 @@
 # 4. Bird temporal Jaccard dissimilarity
 # 5. CORINE temporal Bray-Curtis dissimilarity
 # 6. Landsat temporal Bray-Curtis dissimilarity
-#
-# DESIGN:
-# - Viridis colour scales
-# - Excluded cells in grey
-# - Dark outline around excluded cells
-# - Black external atlas-grid boundary
-# - Geographic scale bar
-# - Identical spatial extent
-# - No internal figure titles
-# - Individual colour legends
-#
 # OUTPUT:
 # figures_zenodo/publication_07B/
-#
-# All existing results and original figures remain unchanged.
 # =============================================================================
 
 
@@ -306,14 +280,6 @@ if (nrow(grid_retained) != EXPECTED_RETAINED_CELLS) {
 # 4. IDENTIFY THE CORRECT ORIGINAL GRID ID COLUMN
 # =============================================================================
 
-# The Zenodo grid uses verbatimSiteID in its source data.
-# The processed datasets use siteID.
-#
-# We identify the original column through its exact match
-# with the 557 retained analytical identifiers.
-#
-# This avoids silently using the wrong ID column.
-
 possible_id_columns <- c(
   "verbatimSiteID",
   "siteID"
@@ -480,12 +446,7 @@ if ("croppedAreaProportion" %in% names(grid_all)) {
 # =============================================================================
 
 # Use ETRS89 / LAEA Europe (EPSG:3035) for maps.
-#
-# This permits a consistent metric map and geographic
-# scale bar for all panels.
-#
-# Source grid geometry is retained; only the display
-# projection changes.
+# Just for display.
 
 grid_all <- sf::st_make_valid(
   grid_all
@@ -513,8 +474,6 @@ atlas_outline <- sf::st_sf(
     atlas_union
   )
 )
-
-# Separate retained and excluded geometry.
 
 grid_excluded <- grid_all[
   !grid_all$retained_analysis,
@@ -782,13 +741,6 @@ map_ylim <- c(
 # Each map has its own legend range because
 # the six response variables have different
 # empirical distributions.
-#
-# This also means that identical colours in different
-# maps do not necessarily represent identical numeric
-# dissimilarity values.
-#
-# The dissimilarity values are printed in the
-# corresponding individual colour legends.
 
 make_grid_map <- function(
     data,
@@ -1241,3 +1193,5 @@ message("Multipanel maps: ", dir_multipanel)
 
 message("All six maps saved as PNG and PDF.")
 message("Original figures remain unchanged.")
+
+# :-)
