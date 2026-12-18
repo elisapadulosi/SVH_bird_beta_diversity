@@ -2,22 +2,13 @@
 # =============================================================================
 # 02_prepare_processed_data.R
 #
-# Project: Spectral Variation Hypothesis and bird beta diversity
-# Dataset: Czech breeding bird atlas, Zenodo record 22958308
-#
-# Purpose:
 # Prepare analysis-ready data for the updated Zenodo workflow.
 #
 # Part A: Atlas grid and bird presence-absence matrices
 # Part B: CORINE land-cover composition
 #
-# P1: Bird atlas 1985-1989; CORINE 1990
-# P2: Bird atlas 2014-2017; CORINE 2018
-#
 # Landsat composition is prepared separately in:
 # scripts/02_prepare_spectral_data.R
-#
-# Outputs are written only to Zenodo-specific directories.
 # =============================================================================
 
 
@@ -111,7 +102,6 @@ if (
 ) {
   stop("Invalid croppedAreaProportion values.")
 }
-
 
 # =============================================================================
 # 2. FILTER AND PREPARE THE ANALYTICAL GRID
@@ -627,12 +617,6 @@ make_corine_composition <- function(
         pixel_data
       )
       
-      # exactextractr returns the raster band under
-      # its layer name ("clc"), along with
-      # "coverage_fraction".
-      #
-      # The fallback handles installations that
-      # return a generic "value" column.
       
       if (
         !("clc" %in% names(pixel_data)) &&
