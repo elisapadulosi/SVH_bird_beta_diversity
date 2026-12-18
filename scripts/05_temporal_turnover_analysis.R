@@ -18,8 +18,6 @@
 # - Linear regression
 # - Adjusted R-squared variance partitioning
 # - Landsat coverage sensitivity analysis
-#
-# Outputs are saved exclusively in Zenodo directories.
 # =============================================================================
 
 
