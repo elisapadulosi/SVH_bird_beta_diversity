@@ -2,11 +2,8 @@
 # =============================================================================
 # run_all_zenodo.R
 #
-# Project: Spectral Variation Hypothesis and bird beta diversity
-# Dataset: Czech breeding bird atlas, Zenodo record 22958308
-#
 # Purpose:
-# Run the updated Zenodo analysis and publication figure workflow.
+# Run the analysis and publication figure workflow.
 #
 # MODES:
 #   "figures" - Recreate figures from existing analysis results
@@ -467,3 +464,5 @@ if (RUN_MODE == "figures") {
 message(
   "Outputs are stored in Zenodo-specific directories."
 )
+
+# ;-)
