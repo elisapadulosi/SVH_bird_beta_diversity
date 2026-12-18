@@ -28,8 +28,6 @@
 #
 # The analysis uses the Zenodo grid2 cells retained
 # after applying the 80% geographic-area threshold.
-#
-# Outputs are saved in the Zenodo-specific directories.
 # =============================================================================
 
 
