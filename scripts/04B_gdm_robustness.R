@@ -737,7 +737,7 @@ all_pca_results <- dplyr::bind_rows(
   coverage_results$pca
 )
 
-# A compact summary for scientific interpretation.
+#  summary 
 
 robustness_comparison <- all_partition_results %>%
   dplyr::select(
