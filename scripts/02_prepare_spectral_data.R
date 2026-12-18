@@ -1,11 +1,6 @@
 
 # =============================================================================
 # 02_prepare_spectral_data.R
-#
-# Project: Spectral Variation Hypothesis and bird beta diversity
-# Dataset: Czech breeding bird atlas, Zenodo record 22958308
-#
-# Purpose:
 # Import, validate and prepare Landsat-derived multispectral composition.
 #
 # Input:
@@ -19,9 +14,6 @@
 #
 # The proportions of the 30 classes are calculated among
 # valid classified pixels within each grid cell.
-#
-# The valid_fraction variable describes Landsat data coverage
-# and is not one of the 30 class proportions.
 #
 # Outputs are written to processed_data_zenodo and tables_zenodo.
 # =============================================================================
@@ -304,7 +296,7 @@ if (any(invalid_class_sums)) {
 }
 
 # Compare class sums calculated in R with the
-# corresponding values exported by Google Earth Engine.
+# corresponding values exported by Google Earth Engine..
 
 if (
   any(
@@ -479,9 +471,6 @@ if (any(
     "no valid Landsat-classified pixels."
   )
 }
-
-# Separate the periods and order them according
-# to the same grid-site sequence.
 
 spectral_composition_P1 <- spectral_data %>%
   dplyr::filter(
