@@ -1,16 +1,9 @@
 
 # =============================================================================
 # 00_setup.R
-#
-# Project: Spectral Variation Hypothesis and bird beta diversity
-# Dataset: Czech breeding bird atlas, Zenodo record 22958308
-#
-# Purpose:
+# Aim:
 # Define project paths, check required packages,
 # and create output directories.
-#
-# The updated workflow uses separate Zenodo directories
-# to preserve the original project results.
 # =============================================================================
 
 
@@ -81,8 +74,7 @@ if (length(missing_packages) > 0L) {
   )
 }
 
-# Load packages for compatibility with the
-# existing analysis scripts.
+# Load packages 
 
 invisible(
   lapply(
