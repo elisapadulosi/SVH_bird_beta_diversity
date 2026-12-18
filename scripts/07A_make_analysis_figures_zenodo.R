@@ -19,14 +19,6 @@
 # Temporal variance partitioning:
 # Adjusted R-squared from the original temporal LM analysis.
 # SEM inference is reported separately, not conflated with LM R2.
-#
-# Figure outputs:
-# - Individual PNG, 300 dpi
-# - Individual vector PDF
-# - Composite multipanel figures
-#
-# Existing original figures and Zenodo analytical outputs
-# are not overwritten.
 # =============================================================================
 
 
@@ -123,7 +115,7 @@ for (directory in c(
 # 1. COLOURS AND THEME
 # =============================================================================
 
-# Colours retained from the original figure script.
+# Colours
 
 colour_corine <- "#3B528B"
 colour_spectral <- "#21918C"
@@ -187,9 +179,6 @@ theme_analysis <- function(base_size = 12) {
 # 2. HELPER: READ EXISTING FILES SAFELY
 # =============================================================================
 
-# Different analysis versions may have saved an object
-# under slightly different filenames.
-#
 # We look only in explicit Zenodo output locations.
 # If none exists, the script stops with useful details.
 
@@ -1206,14 +1195,6 @@ save_analysis_plot(
   width = 12,
   height = 5
 )
-
-# Variance partitions should remain visually distinct
-# because neighbour/temporal adjusted R2 and GDM
-# deviance are different quantities.
-#
-# Therefore they are saved as separate plots rather
-# than forced onto one shared numerical scale.
-
 
 # =============================================================================
 # 17. SAVE PLOT OBJECTS
