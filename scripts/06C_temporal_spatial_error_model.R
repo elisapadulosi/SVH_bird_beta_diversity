@@ -34,14 +34,6 @@
 # - Moran's I of raw regression residuals
 # - Moran's I of SEM spatial innovations
 # - Queen and kNN8 neighbourhood diagnostics
-#
-# No previously saved Zenodo results are overwritten.
-#
-# Important:
-# - SEM adjusts for spatial error dependence, not causal confounding.
-# - Likelihood-ratio inference assumes the specified SEM is adequate.
-# - Residual permutation tests are descriptive diagnostics.
-# - Radiometric TM-OLI limitations remain relevant.
 # =============================================================================
 
 
