@@ -2,9 +2,7 @@
 # =============================================================================
 # 07E_make_supplementary_figures_zenodo.R
 #
-# CZECH BREEDING BIRD BETA DIVERSITY
-# SUPPLEMENTARY FIGURES - ZENODO UPDATE
-#
+# 
 # FIGURE S1
 # Complete final GDM I-spline functions:
 # - Geographic distance
@@ -25,8 +23,6 @@
 # figures_zenodo/publication_07E_supplementary/
 # output_zenodo/publication_07E_supplementary/
 #
-# All original and main-text figures remain unchanged.
-# No models are fitted or modified.
 # =============================================================================
 
 
@@ -93,8 +89,6 @@ dir.create(
 # =============================================================================
 # 2. COLOURS
 # =============================================================================
-
-# Keep the visual identity of the main figures.
 
 colour_corine <- "#3B528B"
 
@@ -465,7 +459,7 @@ if (
 
 message("Creating Supplementary Figure S1...")
 
-# Important scientific design choices:
+# Design choices:
 #
 # 1. SAME y-axis scale across all 17 curves.
 #    This permits visual comparison of cumulative
@@ -475,14 +469,7 @@ message("Creating Supplementary Figure S1...")
 #    Geographic distance is in metres;
 #    PCA scores are dimensionless.
 #
-# 3. No internal title or subtitle.
-#    These belong in the manuscript caption.
-#
-# 4. Coloured lines follow the main-text palette.
-#
-# 5. No shaded confidence intervals:
-#    the saved I-spline data describe fitted curves,
-#    not uncertainty intervals.
+# 3. Coloured lines follow the main-text palette.
 
 ispline_colours <- c(
   "Geographic distance" = colour_geographic,
@@ -584,13 +571,6 @@ save_supplementary(
 # =============================================================================
 # 9. LOAD SAVED TEMPORAL SEM FIGURES
 # =============================================================================
-
-# Script 07D has already created and checked
-# the SEM coefficient, AIC and Moran plots.
-#
-# Reuse the exact ggplot objects to avoid
-# introducing inconsistencies between the
-# published main and supplementary results.
 
 sem_objects_path <- file.path(
   dir_output,
@@ -713,11 +693,8 @@ p_supp_sem_moran <-
 #
 # (a) Landsat beta and 95% CI
 # (b) Delta AIC
-#
 # (c) Moran's I diagnostics
-#
-# This reproduces the clear visual structure
-# of the previously inspected SEM figure.
+
 
 sem_top <- (
   
