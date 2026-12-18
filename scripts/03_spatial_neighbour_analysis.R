@@ -2,9 +2,6 @@
 # =============================================================================
 # 03_spatial_neighbour_analysis.R
 #
-# Project: Spectral Variation Hypothesis and bird beta diversity
-#
-# Purpose:
 # Analyse bird community turnover among neighbouring Czech atlas cells
 # using the updated Zenodo bird atlas and grid.
 #
@@ -24,8 +21,6 @@
 # - Bray-Curtis dissimilarity
 # - Linear models
 # - Variance partitioning using adjusted R-squared
-#
-# Outputs are saved in the Zenodo-specific directories.
 # =============================================================================
 
 
@@ -285,8 +280,6 @@ neighbour_list <- purrr::map_dfr(
 
 # If cell A is a neighbour of cell B,
 # cell B must also be a neighbour of cell A.
-#
-# Use select() to swap the two identifiers safely.
 
 reverse_pairs <- neighbour_list %>%
   dplyr::select(
