@@ -2,9 +2,6 @@
 # =============================================================================
 # 07D_make_gdm_sem_figures_zenodo.R
 #
-# CZECH BREEDING BIRD BETA DIVERSITY
-# ADDITIONAL PUBLICATION FIGURES: FINAL GDM AND TEMPORAL SEM
-#
 # Figure 4 - Final spatial GDM
 #   (a) Deviance explained by seven GDM models
 #   (b) Environmental variation retained by eight PCA axes
@@ -14,9 +11,6 @@
 #   (a) Landsat coefficient and 95% confidence interval
 #   (b) AIC difference: full SEM minus CORINE-only SEM
 #   (c) Moran's I: raw residuals vs SEM innovations
-#
-# All values are read from the completed Zenodo analyses.
-# No statistical models are fitted or modified.
 #
 # Input:
 # - 04E_gdm_final_model.R
@@ -502,10 +496,7 @@ p_gdm_pca <- ggplot2::ggplot(
 
 # Select the main curves identified during the
 # interpretation of the final GDM.
-#
-# Curves represent nonlinear GDM transformations.
-# They are NOT partial-effect regression curves
-# and their maxima are NOT percentages of deviance.
+
 
 selected_predictors <- c(
   "Geographic",
@@ -827,14 +818,9 @@ p_sem_coefficient <- ggplot2::ggplot(
 # 10. FIGURE 5B - SEM AIC COMPARISON
 # =============================================================================
 
-# Delta AIC is:
-#
-# AIC(full SEM) - AIC(CORINE-only SEM)
 #
 # Negative values favour the full model.
-#
-# This is a relative model-selection measure,
-# not a percentage of variance explained.
+
 
 sem_aic_plot_data <- sem_likelihood %>%
   dplyr::mutate(
@@ -895,12 +881,6 @@ p_sem_aic <- ggplot2::ggplot(
 # 11. FIGURE 5C - SEM SPATIAL DIAGNOSTICS
 # =============================================================================
 
-# Compare raw regression residuals and innovations.
-#
-# Moran's I of the innovations should be near zero
-# when the fitted SEM captures the spatial dependence
-# at the examined neighbourhood scales.
-#
 # These are descriptive diagnostics; no new tests
 # are performed in this script.
 
