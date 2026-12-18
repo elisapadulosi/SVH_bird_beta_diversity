@@ -2,11 +2,6 @@
 # =============================================================================
 # 07C_make_final_multipanel_zenodo.R
 #
-# CZECH BREEDING BIRD BETA DIVERSITY
-# FINAL MULTIPANEL FIGURES - ZENODO
-#
-# Based on the original:
-# 09_make_final_multipanel_figures.R
 #
 # Figure 1: Neighbour-cell spatial analysis
 #   (a) Bird map
@@ -29,14 +24,6 @@
 #   (d) CORINE temporal scatterplot
 #   (e) Landsat temporal scatterplot
 #   (f) Temporal LM variance partitioning
-#
-# NOTES:
-# - Maps are supplied by 07B.
-# - Scatterplots and partitions are supplied by 07A.
-# - The GDM partition uses the final 8-PC specification.
-# - Temporal variance partitioning refers to adjusted R2.
-# - SEM results are separate inferential diagnostics.
-# - No old original figures are overwritten.
 #
 # OUTPUT:
 # figures_zenodo/publication_07C/
@@ -326,9 +313,7 @@ theme_multipanel <- ggplot2::theme(
 #
 # wrap_elements() treats this composite as a single
 # element in the enclosing patchwork layout.
-#
-# It also prevents the internal explained/unexplained
-# charts from receiving separate external panel tags.
+
 
 wrap_partition <- function(plot_object) {
   
@@ -389,13 +374,6 @@ save_multipanel <- function(
 # =============================================================================
 
 message("Creating neighbour-cell multipanel...")
-
-# Original layout:
-#
-# (a) Bird map      (b) CORINE map      (c) Landsat map
-#
-# (d) CORINE plot   (e) Landsat plot    (f) LM partition
-
 
 # 8A. Three maps across the top.
 
@@ -492,9 +470,7 @@ pairwise_top <- (
 # IMPORTANT:
 # The GDM partition comes from the final
 # 8-PC GDM fitted in script 04E.
-#
-# The three pairwise scatterplots show marginal
-# descriptive GAM smooths, not fitted GDM curves.
+
 
 pairwise_bottom <- (
   plot_objects$pairwise_scatter_distance |
@@ -715,3 +691,5 @@ message("PNG: 300 dpi")
 message("PDF: vector graphics")
 
 message("Original figure files remain unchanged.")
+
+# :-))
