@@ -2,12 +2,8 @@
 # =============================================================================
 # 01_check_inputs.R
 #
-# Project: Spectral Variation Hypothesis and bird beta diversity
-# Dataset: Czech breeding bird atlas, Zenodo record 22958308
-#
-# Purpose:
-# Check that the input datasets required by the updated
-# Zenodo workflow are available before data processing.
+# Aim:
+# Check that the input datasets required are available before data processing.
 #
 # Original datasets are not included in the GitHub repository.
 # Users must download them and follow the instructions in README.md.
@@ -16,8 +12,6 @@
 # - Checks required directories and files
 # - Checks the Zenodo GeoPackage and grid2 layer
 # - Checks optional metadata availability
-# - Does not modify input datasets
-# - Does not execute statistical analyses
 # =============================================================================
 
 
@@ -74,8 +68,7 @@ print(
 # 2018 corresponds to P2
 #
 # Landsat composition:
-# Exported from Google Earth Engine using the shared
-# 30-class multispectral classification.
+# Exported from Google Earth Engine.
 
 required_files <- c(
   
@@ -125,8 +118,7 @@ print(
 # =============================================================================
 
 # The grid metadata CSV may be useful for additional
-# checks, but the main analytical geometry is supplied
-# by grids.gpkg, layer grid2.
+# checks.
 
 optional_files <- c(
   "Zenodo grid metadata" =
