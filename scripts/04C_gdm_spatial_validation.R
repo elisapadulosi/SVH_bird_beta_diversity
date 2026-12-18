@@ -4,9 +4,6 @@
 #
 # SPATIAL CROSS-VALIDATION OF GENERALISED DISSIMILARITY MODELS
 #
-# Project:
-# Spectral Variation Hypothesis and bird beta diversity
-#
 # Data:
 # Czech Breeding Bird Atlas - Zenodo
 # Period P2 (2014-2017)
@@ -33,10 +30,6 @@
 # - Out-of-sample MAE
 # - Predictive R-squared relative to training mean
 # - Incremental predictive value of Landsat
-#
-# IMPORTANT:
-# The geographic folds are not independent replicates.
-# This analysis is a spatial sensitivity and validation check.
 # =============================================================================
 
 
@@ -595,7 +588,6 @@ fit_training_pca <- function(
   )
   
   # PCA variance represented by retained axes.
-  #
   # These values describe training-set variation.
   
   pca_variance <- tibble::tibble(
@@ -950,7 +942,6 @@ for (current_orientation in c("x", "y")) {
       )
       
       # Define two directly comparable models.
-      #
       # Both use the same training cells and test cells.
       
       model_predictors <- list(
