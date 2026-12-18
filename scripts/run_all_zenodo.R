@@ -465,4 +465,4 @@ message(
   "Outputs are stored in Zenodo-specific directories."
 )
 
-# ;-)
+# :-)
